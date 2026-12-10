@@ -311,8 +311,8 @@ class InvoiceApiTests(unittest.TestCase):
         response = self.client.get('/')
         self.assertEqual(response.headers.get('Cache-Control'), 'no-cache')
         self.assertEqual(self.client.get('/index.html').headers.get('Cache-Control'), 'no-cache')
-        assets = re.findall(r'(?:href|src)="(/(?:style\.css|app\.js)\?v=[^"]+)"', response.text)
-        self.assertEqual(len(assets), 2)
+        assets = re.findall(r'(?:href|src)="(/(?:style\.css|app\.js|glass\.css|glass\.js)\?v=[^"]+)"', response.text)
+        self.assertEqual(len(assets), 4)
         for asset in assets:
             with self.subTest(asset=asset):
                 response = self.client.get(asset)

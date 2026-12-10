@@ -2,7 +2,7 @@
 
 面向个人与小团队的发票归集和报销管理工具。把导入、收票、人工核对、金额匹配和报销记录放在同一个工作台，支持本地运行。
 
-基于 Python、FastAPI、SQLite 和原生 JavaScript，无需前端构建。PDF 提取和图片 OCR 在运行服务的机器上完成，不依赖外部模型或付费识别 API。
+后端使用 Python、FastAPI 和 SQLite，前端使用 Liquid Glass UI。运行时从本机加载已打包的组件，无需安装 Node.js。PDF 提取和图片 OCR 在运行服务的机器上完成，不依赖外部模型或付费识别 API。
 
 ## 功能
 
@@ -147,11 +147,23 @@ node --check static/app.js
 node --test tests/test_email_worker.mjs
 ```
 
-Node.js 仅用于开发检查，运行应用不需要。测试使用临时数据库、合成票据及模拟邮件服务，覆盖解析、匹配、权限、占用、导出、迁移、去重和收票重试；自动化检查不能替代实际部署验收。
+按钮、输入框、下拉列表、分段选择、状态徽标、卡片、弹窗和通知使用 Liquid Glass 官方组件。桌面侧栏用一个纵向按钮组容纳所有导航项，手机上横向滚动。表格、原件预览和页面布局由票栈负责。[官方布局指南](https://liquidglass.onemorethink.dev/docs/layout)
+
+修改组件接入代码或升级组件后，在仓库根目录执行以下命令，并将更新后的静态文件随代码一起保存。
+
+```sh
+npm ci --prefix frontend
+npm run build --prefix frontend
+```
+
+组件源码取自 [Liquid Glass 的固定提交](https://github.com/bilalgursen/liquid-glass/tree/476bd84cf60d344ce76c76625bfde2ece43bfe4b/src/components/liquid-glass)。各项第三方许可见 [前端依赖声明](static/third-party-notices.txt)。
+
+测试使用临时数据库、合成票据及模拟邮件服务，覆盖解析、匹配、权限、占用、导出、迁移、去重和收票重试；自动化检查不能替代实际部署验收。
 
 ```text
 app/           业务接口、权限、数据迁移、解析与收票
-static/        无构建步骤的前端
+frontend/      React 组件接入、上游源码和构建锁文件
+static/        业务视图和可直接提供给浏览器的静态资源
 tests/        自动化检查
 deploy/       通用部署模板与邮件上游
 run.py        单进程服务入口

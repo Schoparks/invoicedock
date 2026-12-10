@@ -232,7 +232,7 @@ node --check static/app.js
 node --test tests/test_email_worker.mjs
 ```
 
-Node.js 仅在前端语法与 Worker 检查时需要。自动化测试使用临时票库和模拟 IMAP；本地还使用合成 PDF/图像检验解析和 OCR 路径。这些验证不等同于真实邮箱服务商、你的真实票面、线上 TLS 与反向代理配置的联调，也不构成吞吐量或可用性承诺。
+Node.js 用于重建前端组件以及检查前端脚本和 Worker。自动化测试使用临时票库和模拟 IMAP；本地还使用合成 PDF/图像检验解析和 OCR 路径。这些验证不等同于真实邮箱服务商、你的真实票面、线上 TLS 与反向代理配置的联调，也不构成吞吐量或可用性承诺。
 
 若只运行本地版本，直接按 [README](README.md) 启动即可，不需要 systemd、Nginx 或域名。
 

@@ -13,7 +13,7 @@
 
 - 名称：**票栈 · InvoiceDock**。个人与群组发票管理，支持本地运行。
 - 更新入口：`./update.sh`、`./update.ps1`、`update.cmd` 或当前项目环境中的 `python update.py`；共用 `update.py` 完成 main 的 ff-only 拉取和按需锁定依赖安装。保留私有配置与数据，禁止强制覆盖本地改动。`INVOICEDOCK_PYTHON` 可指定项目解释器。
-- 后端：Python 3.12、FastAPI、SQLite；前端：`static/` 中的原生 HTML/CSS/JavaScript，无构建步骤。
+- 后端：Python 3.12、FastAPI、SQLite；前端：`static/app.js` 管理业务视图，`frontend/ui.jsx` 接入 React 19 与 Liquid Glass 官方组件。服务直接加载 `static/` 中的本地资源。
 - 环境管理沿用 Conda：`environment.yml`，环境名 `invoice-desk`。运行依赖由 `requirements.lock.txt` 锁定，直接依赖声明在 `requirements.in`。`conda-osx-arm64.lock.txt` 仅用于 Apple Silicon 的 Conda 基础包复现，不适用于 Linux。
 - 品牌名称已更新；兼容现有配置的 `INVOICE_*` 环境变量、Conda 环境名、`InvoiceDesk` 请求头与备份格式标记保持不变。不要因名称调整破坏已有客户端、数据或服务配置。
 - 仓库源码公开，**暂未添加许可证**。未经用户决定，不擅自宣称采用 MIT、AGPL 或其他许可证。
@@ -22,7 +22,7 @@
 
 - 避免不必要的次要标签和描述，让布局自己说话（Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.）。用分组、位置、留白和标题层级表达关系，去除重复或装饰性说明；保留操作、状态、风险、数据口径及可访问性所必需的信息。
 - 各页使用单层主标题；无说明的群组不填充通用描述，弹窗副标题只承载必要上下文，登录页不重复表单用途。
-- 删除次要文字后保留分组所需留白，桌面侧栏品牌与导航间隔 32px；HTML、脚本和样式每次重新校验缓存，静态资源 URL 保留版本标记，避免更新时新旧资源混用。
+- 删除次要文字后保留分组所需留白，桌面侧栏品牌与导航间隔 32px，八个入口共用一个纵向 GlassButtonGroup，窄屏切为横向滚动；HTML、脚本和样式每次重新校验缓存，静态资源 URL 保留版本标记，避免更新时新旧资源混用。
 
 ## 模块与行为
 
@@ -57,7 +57,7 @@ node --check static/app.js
 node --test tests/test_email_worker.mjs
 ```
 
-测试只能使用临时数据库、合成票据和示例域名。Node.js 用于开发检查，运行应用不需要它。勿在默认真实数据目录做写入测试；勿将本地检查描述成线上验收。
+测试只能使用临时数据库、合成票据和示例域名。修改组件或其依赖后，用 `npm ci --prefix frontend` 和 `npm run build --prefix frontend` 重建随仓库分发的静态资源。Node.js 仅在开发时使用。勿在默认真实数据目录做写入测试；勿将本地检查描述成线上验收。
 
 ## 敏感信息与发布
 

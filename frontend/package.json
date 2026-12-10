@@ -1,0 +1,19 @@
+{
+  "name": "invoicedock-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild ui.jsx --bundle --minify --jsx=automatic --target=es2022 --legal-comments=linked --outfile=../static/glass.js && tailwindcss -i utilities.css -o ../static/glass.css --minify"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "tailwindcss": "4.3.3",
+    "esbuild": "0.25.12"
+  }
+}

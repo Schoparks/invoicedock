@@ -6,8 +6,10 @@
   <meta name="theme-color" content="#244d41">
   <meta name="color-scheme" content="light">
   <title>票栈 · 个人发票管理</title>
-  <link rel="stylesheet" href="/style.css?v=20261113.1">
-  <script src="/app.js?v=20261113.1" defer></script>
+  <link rel="stylesheet" href="/glass.css?v=20261210.1">
+  <link rel="stylesheet" href="/style.css?v=20261210.1">
+  <script src="/glass.js?v=20261210.1" defer></script>
+  <script src="/app.js?v=20261210.1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -31,8 +33,8 @@
     <main id="main" tabindex="-1"><div class="loading-state"><span class="spinner"></span><p>正在打开你的票栈…</p></div></main>
   </div>
   <input id="file-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.xml,.ofd,.zip" hidden>
-  <dialog id="modal" aria-labelledby="modal-title"></dialog>
-  <dialog id="original-preview" aria-labelledby="preview-title"></dialog>
-  <div id="toast" role="status" aria-live="polite"></div>
+  <div hidden id="modal" aria-labelledby="modal-title"></div>
+  <div hidden id="original-preview" aria-labelledby="preview-title"></div>
+  <div id="notifications"></div>
 </body>
 </html>

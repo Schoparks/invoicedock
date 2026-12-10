@@ -1,0 +1,7 @@
+@layer theme, base, invoice, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./vendor/liquid-glass";
+@source "./ui.jsx";
+@custom-variant dark (&:where(.dark, .dark *));
