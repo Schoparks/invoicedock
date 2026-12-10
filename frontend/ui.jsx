@@ -2,9 +2,9 @@ import React, { createElement, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { GlassButton } from './vendor/liquid-glass/glass-button'
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from './vendor/liquid-glass/glass-button-group'
+import { GlassButtonGroup, GlassButtonGroupItem } from './vendor/liquid-glass/glass-button-group'
 import { GlassCard } from './vendor/liquid-glass/glass-card'
-import { GlassBadge } from './vendor/liquid-glass/glass-badge'
+import { Toolbar, ToolbarLink, ToolbarSeparator } from '@ui-sdk/react/toolbar'
 import { GlassLayer } from './vendor/liquid-glass/glass-layer'
 import { GlassTabs } from './vendor/liquid-glass/glass-tabs'
 import { GlassInput } from './vendor/liquid-glass/glass-input'
@@ -117,6 +117,17 @@ function Direction({ el }) {
     <input type="hidden" name="direction" value={value} /></>
 }
 
+const navPaths = {
+  invoices: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',
+  match: 'M3 7h6l6 10h6 M18 14l3 3-3 3 M3 17h5l2-3 M14 9l1-2h6 M18 4l3 3-3 3',
+  batches: 'M7 3h10l3 3v14H7z M4 7v15h12 M10 10h7 M10 14h7',
+  settings: 'M3 7V5h7l2 2h9v12H3z',
+  groups: 'M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M13 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M16 5a3 3 0 0 1 0 6 M18 14a4 4 0 0 1 3 4v2',
+  mailboxes: 'M3 5h18v14H3z M3 6l9 7 9-7',
+  data: 'M5 13v7h14v-7 M12 3v12 M8 11l4 4 4-4',
+  account: 'M4 6h9m4 0h3 M4 12h2m4 0h10 M4 18h10m4 0h2 M13 3v6 M7 9v6 M15 15v6',
+}
+
 function Navigation({ el }) {
   const viewport = useRef(matchMedia('(max-width: 650px)'))
   const [compact, setCompact] = useState(viewport.current.matches)
@@ -134,20 +145,22 @@ function Navigation({ el }) {
   }, [])
   const label = el.getAttribute('aria-label')
   return <nav aria-label={label}>
-    <GlassButtonGroup aria-label={label} orientation={compact ? 'horizontal' : 'vertical'}
-      size={compact ? 'md' : 'lg'} className="dock-navigation">
+    <Toolbar aria-label={label} orientation={compact ? 'horizontal' : 'vertical'} className="dock-navigation">
       {Array.from(el.children, (item, index) => {
-        if (item.localName !== 'a') return <GlassButtonGroupSeparator key={index} />
+        if (item.localName !== 'a') return <ToolbarSeparator key={index} className="nav-divider" />
         const page = item.dataset.page
         const active = page === current.page
-        return <GlassButtonGroupItem key={page} asChild className="dock-nav-item">
-          <a href={item.getAttribute('href')} data-page={page} aria-current={active ? 'page' : undefined}>
-            {Array.from(item.childNodes, (node, i) => node.id === 'invoice-count'
-              ? <span key={i} className="nav-count">{current.count}</span> : view(node, i))}
-          </a>
-        </GlassButtonGroupItem>
+        return <ToolbarLink key={page} className="dock-nav-item" href={item.getAttribute('href')}
+          data-page={page} aria-current={active ? 'page' : undefined}>
+          <svg className="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d={navPaths[page]} />
+          </svg>
+          {Array.from(item.childNodes, (node, i) => node.id === 'invoice-count'
+            ? <span key={i} className="nav-count">{current.count}</span> : view(node, i))}
+        </ToolbarLink>
       })}
-    </GlassButtonGroup>
+    </Toolbar>
   </nav>
 }
 
@@ -192,7 +205,6 @@ function view(el, key) {
       {tag === 'a' ? <a href={el.getAttribute('href')}>{label}</a> : label}
     </GlassButton>
   }
-  if (el.matches('.badge') && el.textContent.length <= 6) return <GlassBadge key={key} className={el.className}>{el.textContent}</GlassBadge>
   if (tag === 'select') return <SelectField key={key} el={el} label={fieldLabel(el)} />
   if (el.matches('label:has(>select)')) {
     return <div key={key} {...props}>{children()}</div>

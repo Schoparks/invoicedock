@@ -147,7 +147,7 @@ node --check static/app.js
 node --test tests/test_email_worker.mjs
 ```
 
-按钮、输入框、下拉列表、分段选择、状态徽标、卡片、弹窗和通知使用 Liquid Glass 官方组件。桌面侧栏用一个纵向按钮组容纳所有导航项，手机上横向滚动。表格、原件预览和页面布局由票栈负责。[官方布局指南](https://liquidglass.onemorethink.dev/docs/layout)
+按钮、输入框、下拉列表、分段选择、卡片、弹窗和通知使用 Liquid Glass 官方组件。桌面导航纵向分组，手机上横向滚动。公司名称按正文显示，发票和报销单状态使用静止的彩色文字标签。表格、原件预览和页面布局由票栈负责。[官方布局指南](https://liquidglass.onemorethink.dev/docs/layout)
 
 修改组件接入代码或升级组件后，在仓库根目录执行以下命令，并将更新后的静态文件随代码一起保存。
 
