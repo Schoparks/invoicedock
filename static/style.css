@@ -68,7 +68,7 @@ h1,h2,h3,p,dd,strong,small,.tag,.minor,.inline-error {overflow-wrap:anywhere}
 a {color:var(--accent)}
 button,select,summary,a,input[type=checkbox] {cursor:pointer; touch-action:manipulation}
 :disabled {cursor:default; opacity:.53}
-:is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
+:where(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
   outline:3px solid var(--focus); outline-offset:2px;
 }
 main:focus {outline:none}
@@ -212,9 +212,12 @@ main {max-width:1580px; margin-inline:auto; padding:32px var(--pad) 44px}
 input::placeholder,textarea::placeholder {color:var(--placeholder);opacity:1}
 input:not(:focus) {text-overflow:ellipsis}
 input::-webkit-date-and-time-value {text-align:left}
-.text-field:has(input:focus),.dock-textarea:focus-within,.dock-select [role=combobox]:focus-visible {
-  outline:2.5px solid var(--focus);outline-offset:1px;
+/* Draw focus once on the rounded glass surface, outside the editable text. */
+.text-field:has(input:focus)::after,.dock-textarea:focus-within::after {
+  content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  border:1px solid var(--focus);box-shadow:0 0 0 2px color-mix(in srgb,var(--focus) 16%,transparent);
 }
+.dock-select [role=combobox]:focus-visible {outline:2px solid var(--focus);outline-offset:1px}
 .dock-textarea textarea {display:block;height:auto;min-height:82px;padding:11px 16px;resize:vertical}
 .dock-select {width:100%;min-width:0;gap:0}
 .dock-select [data-slot=select-label],.compact-check label {
@@ -855,7 +858,8 @@ body:has(.dock-dialog,.dock-alert) {overflow:hidden}
 }
 @media(prefers-contrast:more) {
   :root {--muted:var(--text);--line:currentColor;--focus:var(--accent)}
-  .btn,[role=combobox],.text-field,textarea,.badge {outline:1px solid currentColor}
+  .btn,[role=combobox],.text-field,.dock-textarea,.badge {outline:1px solid currentColor}
+  .text-field:has(input:focus)::after,.dock-textarea:focus-within::after {inset:-2px;border-width:2px}
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
@@ -866,5 +870,6 @@ body:has(.dock-dialog,.dock-alert) {overflow:hidden}
   .dock-check [role=checkbox] {border:1px solid ButtonText}
   .dock-check [aria-checked=true]::after {content:"✓"}
   .btn,.badge,.icon-btn,.dock-nav-item[aria-current],[role=radio][aria-checked=true] {border:1px solid ButtonText}
-  :focus-visible {outline:2px solid Highlight!important}
+  :focus-visible:not(.text-field input,.dock-textarea textarea) {outline:2px solid Highlight!important}
+  .text-field:has(input:focus)::after,.dock-textarea:focus-within::after {inset:-2px;border:2px solid Highlight}
 }

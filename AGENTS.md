@@ -23,7 +23,7 @@
 - 避免不必要的次要标签和描述，让布局自己说话（Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.）。用分组、位置、留白和标题层级表达关系，去除重复或装饰性说明；保留操作、状态、风险、数据口径及可访问性所必需的信息。
 - 各页使用单层主标题；无说明的群组不填充通用描述，弹窗副标题只承载必要上下文，登录页不重复表单用途。
 - 桌面侧栏品牌与导航间隔 32px，八个入口纵向分组排列，当前页用选中底色和左侧短线标识，窄屏切为横向滚动。HTML、脚本和样式每次重新校验缓存，静态资源 URL 保留版本标记，避免更新时新旧资源混用。
-- 液态玻璃以 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 为基础，复用 `frontend/vendor/liquid-glass/` 中的组件。下拉按钮和展开菜单统一用 `GlassSelect`，隐藏的表单字段负责提交和校验。归属切换后用 `replaceOptions` 同步项目与额度。输入框、复选框、分段选择、主要操作、概览和业务卡片也使用组件库。票据表格与原件保持清晰，状态标签静止并按状态着色。
+- 液态玻璃以 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 为基础，复用 `frontend/vendor/liquid-glass/` 中的组件。下拉按钮和展开菜单统一用 `GlassSelect`，隐藏的表单字段负责提交和校验。归属切换后用 `replaceOptions` 同步项目与额度。输入框、复选框、分段选择、主要操作、概览和业务卡片也使用组件库。输入框和多行文本框的焦点线只画在外层玻璃容器上，沿用容器圆角。票据表格与原件保持清晰，状态标签静止并按状态着色。
 - 普通弹窗由 UI SDK 管理焦点、关闭与层级，内容独立滚动。弹窗打开时，玻璃折射须排除背景页面。新增样式使用 `static/style.css` 的共享变量，检查浅色、深色、窄屏和菜单展开状态。
 - 在“导入发票”右侧选择归属，选择群组时显示完整分享对象。票库内容区支持拖入文件。桌面票库按列对齐金额，窄屏按条排列。销售方名称可换行，预览和核对／查看入口在右侧。核对时有原件且弹窗够宽就并排对照，窄屏上下排列，底栏固定。
 

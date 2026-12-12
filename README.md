@@ -147,7 +147,7 @@ node --check static/app.js
 node --test tests/test_email_worker.mjs
 ```
 
-`frontend/ui.jsx` 使用 UI SDK 管理导航和表单弹窗，使用 Liquid Glass 实现主要按钮、输入框、复选框、分段选择、卡片、确认框和通知。下拉按钮和展开菜单统一使用 `GlassSelect`，支持键盘选择和 Esc 收起。日期和月份保留系统日历。
+`frontend/ui.jsx` 使用 UI SDK 管理导航和表单弹窗，使用 Liquid Glass 实现主要按钮、输入框、复选框、分段选择、卡片、确认框和通知。下拉按钮和展开菜单统一使用 `GlassSelect`，支持键盘选择和 Esc 收起。输入框聚焦时沿外缘显示细线，高对比度下加粗。日期和月份保留系统日历。
 
 颜色、排版和响应式布局由 `static/style.css` 统一管理，图标和插图见 `frontend/symbols.jsx`。桌面导航纵向分组，手机上横向滚动。公司名称按正文显示，发票和报销单状态使用静止的彩色文字标签。
 
