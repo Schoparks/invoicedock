@@ -5,6 +5,12 @@ import { AppMark, OverviewArt, SymbolIcon } from './symbols'
 import { Toolbar, ToolbarLink, ToolbarSeparator } from '@ui-sdk/react/toolbar'
 import { Dialog, DialogContent, DialogBackdrop } from '@ui-sdk/react/dialog'
 import { GlassTabs } from './vendor/liquid-glass/glass-tabs'
+import { GlassSelect } from './vendor/liquid-glass/glass-select'
+import { GlassButton } from './vendor/liquid-glass/glass-button'
+import { GlassInput } from './vendor/liquid-glass/glass-input'
+import { GlassCard } from './vendor/liquid-glass/glass-card'
+import { Checkbox } from './vendor/liquid-glass/controls/Checkbox'
+import { GlassLayer } from './vendor/liquid-glass/glass-layer'
 import { GlassDialog, GlassDialogContent, GlassDialogTitle, GlassDialogDescription, GlassDialogFooter, GlassDialogClose, createConfirm } from './vendor/liquid-glass/glass-dialog'
 import { GlassToaster, createToaster } from './vendor/liquid-glass/glass-toast'
 
@@ -33,18 +39,88 @@ function propsOf(el) {
   return props
 }
 
-// Native controls stay in the form, including dependent selects and mixed checkboxes.
-function TextField({ input, value }) {
-  const field = useRef(null)
-  function clear() {
-    field.current.value = ''
-    field.current.dispatchEvent(new Event('input', { bubbles: true }))
-    field.current.focus()
+// GlassInput's default shadow extends beyond the padding of scrolling forms.
+const fieldOptics = { light: .17, rimWidth: .6, shadow: 0 }
+const actionOptics = { light: .38, rimWidth: .65, shadow: .48, shadowOffset: .48 }
+const cardOptics = {
+  bendMode: 'bezel', bendDepth: .16, refraction: .6, rimShine: .16, light: .06,
+  dark: { tintColor: '#24252d', borderAlpha: .08 },
+}
+
+function selectOptions(select) {
+  return Array.from(select.options, option => ({ value: option.value, label: option.text, disabled: option.disabled }))
+}
+
+// The hidden field participates in FormData and constraint validation. Only GlassSelect handles interaction.
+function SelectField({ el }) {
+  const native = useRef(null)
+  const label = el.getAttribute('aria-label') || el.closest('label')?.querySelector('span')?.textContent || el.name
+  const [options, setOptions] = useState(() => selectOptions(el))
+  const [value, setValue] = useState(el.value)
+  useLayoutEffect(() => {
+    const select = native.current
+    function replace({ detail }) {
+      const source = document.createElement('select')
+      source.innerHTML = detail
+      setOptions(selectOptions(source))
+      setValue(source.value)
+    }
+    select.addEventListener('optionschange', replace)
+    return () => select.removeEventListener('optionschange', replace)
+  }, [])
+  function choose(next) {
+    const select = native.current
+    if (next == null || next === select.value) return
+    select.value = next
+    select.dispatchEvent(new Event('change', { bubbles: true }))
   }
-  return <span className="text-field">
-    <input ref={field} {...input} placeholder={input.placeholder || ' '} defaultValue={value} />
-    <button type="button" className="clear-field" aria-label="清空" onClick={clear}><SymbolIcon name="close" /></button>
-  </span>
+  return <div className="select-field" title={el.title || undefined}>
+    <select {...propsOf(el)} ref={native} hidden tabIndex={-1} value={value}
+      onChange={event => setValue(event.target.value)}
+      onInvalid={event => {
+        event.preventDefault()
+        event.target.parentElement.querySelector('[role=combobox]').focus()
+        toast('请选择' + label)
+      }}>
+      {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+    </select>
+    <GlassSelect label={label} options={options} value={value} disabled={el.disabled}
+      onValueChange={choose} tempo="quick" className="dock-select" />
+  </div>
+}
+
+function CheckField({ el, wrapper }) {
+  const native = useRef(null)
+  const [checked, setChecked] = useState(el.checked)
+  const [mixed, setMixed] = useState(false)
+  useLayoutEffect(() => {
+    const input = native.current
+    const sync = () => {
+      setChecked(input.checked)
+      setMixed(input.indeterminate)
+    }
+    input.addEventListener('checksync', sync)
+    return () => input.removeEventListener('checksync', sync)
+  }, [])
+  useLayoutEffect(() => {
+    const control = native.current.parentElement.querySelector('[role=checkbox]')
+    control.setAttribute('aria-checked', mixed ? 'mixed' : String(checked))
+  }, [mixed, checked])
+  function choose(next) {
+    const input = native.current
+    input.checked = next
+    input.indeterminate = false
+    setChecked(next)
+    setMixed(false)
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  const { checked: initial, ...props } = propsOf(el)
+  const label = wrapper?.querySelector('strong,span')?.textContent || el.getAttribute('aria-label')
+  return <div className={`dock-check ${wrapper?.className || 'compact-check'}`}>
+    <input {...props} ref={native} hidden defaultChecked={initial} />
+    <Checkbox size="sm" label={label} description={wrapper?.querySelector('small')?.textContent}
+      checked={checked} disabled={el.disabled} onChange={choose} />
+  </div>
 }
 
 function Direction({ el }) {
@@ -117,24 +193,45 @@ function view(el, key) {
   if (el.hasAttribute('data-art')) return <OverviewArt key={key} sent={el.dataset.art === 'sent'} />
   if (el.matches('.tabs')) return <BatchTabs key={key} el={el} />
   if (el.matches('.match-direction-options')) return <Direction key={key} el={el} />
+  if (el.matches('.stat,.batch-card,.data-card,.match-result')) {
+    return <GlassCard key={key} {...props} role={tag === 'article' ? 'article' : props.role} optics={cardOptics} tint={.78} blur={14}>{children()}</GlassCard>
+  }
+  if (el.matches('.import-tools')) return <div key={key} {...props} data-glass-host="">
+    <GlassLayer material="tinted" optics={actionOptics} pull={false} swell={false} />
+    {children()}
+  </div>
   if (tag === 'button' || tag === 'a' && el.matches('.btn,.link-button')) {
-    return createElement(tag, { key, ...(tag === 'button' && { type: 'button' }), ...props },
-      <span className="dock-button-label">{children()}</span>)
+    const label = <span className="dock-button-label">{children()}</span>
+    if (el.matches('.btn:not(.ghost)') &&
+        !el.closest('.import-tools,.batch-actions,.member-actions,.original-actions,.receipt-address-copy')) {
+      return <GlassButton key={key} type="button" {...props} asChild={tag === 'a'} tempo="quick"
+        size={el.matches('.small') ? 'sm' : 'md'}
+        material={el.matches('.primary,.danger') ? 'tinted' : 'clear'} tint={.58} pull={false}>
+        {tag === 'a' ? <a>{label}</a> : label}
+      </GlassButton>
+    }
+    return createElement(tag, { key, ...(tag === 'button' && { type: 'button' }), ...props }, label)
   }
-  if (tag === 'select') {
-    return <span className="select-field" key={key}>
-      <select {...props} defaultValue={el.value}>
-        {Array.from(el.options, option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.text}</option>)}
-      </select>
-    </span>
+  if (tag === 'select') return <SelectField key={key} el={el} />
+  if (el.matches('label:has(>select)')) return <div key={key} {...props}>{children()}</div>
+  if (el.matches('label:has(>input[type=checkbox])')) {
+    return <CheckField key={key} wrapper={el} el={el.querySelector('input')} />
   }
+  if (el.matches('input[type=checkbox]')) return <CheckField key={key} el={el} />
   if (tag === 'input') {
-    const { value, checked, ...input } = props
-    if (el.type === 'checkbox') return <input key={key} {...input} value={value} defaultChecked={checked} />
-    if (el.type === 'text' && !el.readOnly && !el.disabled) return <TextField key={key} input={input} value={value} />
-    return <input key={key} {...input} defaultValue={value} />
+    if (el.type === 'hidden' || el.type === 'file') return <input key={key} {...props} />
+    const { value, className, ...input } = props
+    return <GlassInput key={key} {...input} defaultValue={value} className="text-field w-full"
+      inputClassName={className} size={el.closest('.currency-input,.auth-card') ? 'lg' : 'md'}
+      material="tinted" optics={fieldOptics} clearLabel="清空" clearable={!!el.dataset.filter && el.type === 'text'}
+      onValueChange={el.dataset.filter ? next => document.dispatchEvent(new CustomEvent('inputfilter', {
+        detail: { field: el.dataset.filter, value: next },
+      })) : undefined} />
   }
-  if (tag === 'textarea') return <textarea key={key} {...props} defaultValue={el.value} />
+  if (tag === 'textarea') return <div key={key} data-glass-host="" className="dock-textarea">
+    <GlassLayer material="tinted" optics={fieldOptics} swell={false} pull={false} />
+    <textarea {...props} defaultValue={el.value} />
+  </div>
   if (tag === 'br' || tag === 'img' || tag === 'hr') return createElement(tag, { ...props, key })
   return createElement(tag, { ...props, key }, children())
 }
@@ -159,6 +256,12 @@ function render(target, markup) {
 
 // The same content element holds in-flight forms and viewers while the SDK manages the modal stack.
 const dialogs = new Map()
+// The kit samples the DOM for refraction. Never sample text behind a modal backdrop.
+function syncGlassBackdrop() {
+  for (const el of document.querySelectorAll('.workspace,.sidebar')) {
+    el.toggleAttribute('data-glass-skip', dialogs.size > 0)
+  }
+}
 function openDialog(content, canDismiss) {
   if (dialogs.has(content)) return
   const opener = document.activeElement
@@ -166,6 +269,7 @@ function openDialog(content, canDismiss) {
   document.body.append(mount)
   const root = createRoot(mount)
   dialogs.set(content, { root, mount, opener })
+  syncGlassBackdrop()
   content.hidden = false
   content.setAttribute('open', '')
   flushSync(() => root.render(<Dialog open onOpenChange={open => {
@@ -188,6 +292,7 @@ function closeDialog(content) {
   const dialog = dialogs.get(content)
   if (!dialog) return
   dialogs.delete(content)
+  syncGlassBackdrop()
   content.removeAttribute('open')
   content.dispatchEvent(new Event('close'))
   clear(content)
@@ -199,6 +304,10 @@ function closeDialog(content) {
 
 const toast = createToaster({ duration: 4000 })
 function initialize() {
+  const mode = matchMedia('(prefers-color-scheme: dark)')
+  const syncTheme = () => document.documentElement.classList.toggle('dark', mode.matches)
+  syncTheme()
+  mode.addEventListener('change', syncTheme)
   const sidebar = document.querySelector('.sidebar')
   render(sidebar, sidebar.innerHTML)
   createRoot(document.getElementById('notifications')).render(<GlassToaster toaster={toast} title="通知"

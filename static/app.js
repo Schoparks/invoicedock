@@ -52,10 +52,11 @@ async function api(path, options = {}) {
 }
 function toast(message) { ui.toast(message); }
 function focusControl(element) {
+  if (element?.hidden) element = element.parentElement.querySelector('[role=combobox],[role=checkbox]');
   element?.focus({preventScroll:true});
 }
 function replaceOptions(select, markup) {
-  select.innerHTML = markup;
+  select.dispatchEvent(new CustomEvent('optionschange', {detail:markup}));
 }
 function busyLabel(button, message) {
   const label = button.querySelector('.dock-button-label');
@@ -240,8 +241,13 @@ function updateInvoiceTable() {
       </tr>`;
     }).join('')}</tbody>
   </table></div>`);
+  syncSelectAll(eligible);
+}
+function syncSelectAll(eligible) {
   const all = $('#select-all');
+  all.checked = eligible.length > 0 && eligible.every(i=>selected.has(i.id));
   all.indeterminate = !all.checked && eligible.some(i=>selected.has(i.id));
+  all.dispatchEvent(new Event('checksync'));
 }
 function updateSelection() {
   const bar = $('#selection-bar');
@@ -541,15 +547,18 @@ document.addEventListener('click',async event=>{
     await runMutation(button,async()=>{await api(`/api/batches/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({status:next})});if(modal.hasAttribute('open'))ui.closeDialog(modal);await refresh();matchData=null;toast(`报销单已${next==='cancelled'?'撤销':next==='rejected'?'标记退回':next==='paid'?'标记为已报销':'标记为已提交'}。`);});
   }
 });
-document.addEventListener('input',({target})=>{
-  const key=target.dataset.filter;
-  if(key && target.matches('input') && filters[key]!==target.value){filters[key]=target.value;updateInvoiceTable();}
+document.addEventListener('inputfilter',({detail:{field,value}})=>{
+  if(filters[field]!==value){filters[field]=value;updateInvoiceTable();}
 });
 document.addEventListener('change',event=>{
   const el=event.target;
   if(el.matches('[data-rename-originals]')){$$('[data-rename-field]',modal).forEach(field=>{field.hidden=!el.checked;$('input',field).disabled=!el.checked;});}
   if(el.dataset.filter && filters[el.dataset.filter]!==el.value){filters[el.dataset.filter]=el.value;updateInvoiceTable();}
-  if(el.dataset.select){if(el.checked)selected.add(el.dataset.select);else selected.delete(el.dataset.select);updateSelection();const all=$('#select-all');if(all){const eligible=visibleInvoices().filter(i=>i.verified&&i.status==='available');all.checked=eligible.length>0&&eligible.every(i=>selected.has(i.id));all.indeterminate=eligible.some(i=>selected.has(i.id))&&!all.checked;}}
+  if(el.dataset.select){
+    if(el.checked)selected.add(el.dataset.select);else selected.delete(el.dataset.select);
+    updateSelection();
+    syncSelectAll(visibleInvoices().filter(i=>i.verified && i.status==='available'));
+  }
   if(el.id==='select-all'){visibleInvoices().filter(i=>i.verified&&i.status==='available').forEach(i=>el.checked?selected.add(i.id):selected.delete(i.id));updateInvoiceTable();focusControl($('#select-all'));}
   if(el.id==='import-group'){
     importGroup=el.value;
