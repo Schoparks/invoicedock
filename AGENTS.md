@@ -13,7 +13,7 @@
 
 - 名称：**票栈 · InvoiceDock**。个人与群组发票管理，支持本地运行。
 - 更新入口：`./update.sh`、`./update.ps1`、`update.cmd` 或当前项目环境中的 `python update.py`；共用 `update.py` 完成 main 的 ff-only 拉取和按需锁定依赖安装。保留私有配置与数据，禁止强制覆盖本地改动。`INVOICEDOCK_PYTHON` 可指定项目解释器。
-- 后端：Python 3.12、FastAPI、SQLite；前端：`static/app.js` 管理业务视图，`frontend/ui.jsx` 接入 React 19 与 Liquid Glass 官方组件。服务直接加载 `static/` 中的本地资源。
+- 后端：Python 3.12、FastAPI、SQLite；前端：`static/app.js` 管理业务视图，`frontend/ui.jsx` 接入 React 19、UI SDK 和 Liquid Glass，`frontend/symbols.jsx` 提供图标与票库插图。服务直接加载 `static/` 中的本地资源。
 - 环境管理沿用 Conda：`environment.yml`，环境名 `invoice-desk`。运行依赖由 `requirements.lock.txt` 锁定，直接依赖声明在 `requirements.in`。`conda-osx-arm64.lock.txt` 仅用于 Apple Silicon 的 Conda 基础包复现，不适用于 Linux。
 - 品牌名称已更新；兼容现有配置的 `INVOICE_*` 环境变量、Conda 环境名、`InvoiceDesk` 请求头与备份格式标记保持不变。不要因名称调整破坏已有客户端、数据或服务配置。
 - 仓库源码公开，**暂未添加许可证**。未经用户决定，不擅自宣称采用 MIT、AGPL 或其他许可证。
@@ -22,7 +22,9 @@
 
 - 避免不必要的次要标签和描述，让布局自己说话（Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.）。用分组、位置、留白和标题层级表达关系，去除重复或装饰性说明；保留操作、状态、风险、数据口径及可访问性所必需的信息。
 - 各页使用单层主标题；无说明的群组不填充通用描述，弹窗副标题只承载必要上下文，登录页不重复表单用途。
-- 删除次要文字后保留分组所需留白，桌面侧栏品牌与导航间隔 32px，八个入口纵向分组排列，当前页用浅色底和左侧短线标识，窄屏切为横向滚动；HTML、脚本和样式每次重新校验缓存，静态资源 URL 保留版本标记，避免更新时新旧资源混用。
+- 桌面侧栏品牌与导航间隔 32px，八个入口纵向分组排列，当前页用选中底色和左侧短线标识，窄屏切为横向滚动。HTML、脚本和样式每次重新校验缓存，静态资源 URL 保留版本标记，避免更新时新旧资源混用。
+- 玻璃效果用于浮动操作、分段选择、确认框和通知。表单使用原生控件，数据区用实底，状态标签静止并按状态着色。普通弹窗由 UI SDK 管理焦点、关闭与层级，内容区独立滚动。新增样式使用 `static/style.css` 的共享变量，检查浅色、深色与窄屏。
+- 在“导入发票”右侧选择归属，选择群组时显示完整分享对象。票库内容区支持拖入文件。桌面票库按列对齐金额，窄屏按条排列。销售方名称可换行，预览和核对／查看入口在右侧。核对时有原件且弹窗够宽就并排对照，窄屏上下排列，底栏固定。
 
 ## 模块与行为
 

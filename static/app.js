@@ -52,11 +52,10 @@ async function api(path, options = {}) {
 }
 function toast(message) { ui.toast(message); }
 function focusControl(element) {
-  (element?.closest('.dock-select')?.querySelector('[role=combobox]') || element)?.focus({preventScroll:true});
+  element?.focus({preventScroll:true});
 }
 function replaceOptions(select, markup) {
   select.innerHTML = markup;
-  select.dispatchEvent(new Event('optionschange'));
 }
 function busyLabel(button, message) {
   const label = button.querySelector('.dock-button-label');
@@ -103,8 +102,8 @@ function invoiceBadge(invoice) {
 function heading(title,actions = '') {
   return `<div class="page-heading"><h1>${title}</h1>${actions?`<div class="actions">${actions}</div>`:''}</div>`;
 }
-function empty(title,description,action = '',symbol = '▤') {
-  return `<div class="empty-state"><div class="empty-symbol" aria-hidden="true">${symbol}</div><h3>${title}</h3><p>${description}</p>${action ? `<div class="actions">${action}</div>` : ''}</div>`;
+function empty(title,description,action = '',symbol = 'invoices') {
+  return `<div class="empty-state"><div class="empty-symbol" aria-hidden="true"><i data-symbol="${symbol}"></i></div><h3>${title}</h3><p>${description}</p>${action ? `<div class="actions">${action}</div>` : ''}</div>`;
 }
 async function refresh({render = true} = {}) {
   state = await api('/api/state?unified=true');
@@ -118,17 +117,21 @@ function navigate() {
   const requested = location.hash.slice(1);
   activePage = Object.hasOwn(pageNames,requested) ? requested : 'invoices';
   renderPage();
+  window.scrollTo(0,0);
 }
 function renderPage() {
   document.body.classList.toggle('match-page',activePage==='match');
   document.dispatchEvent(new CustomEvent('docknavigation',{detail:{page:activePage,count:state.invoices.length}}));
-  $('#breadcrumb').textContent = pageNames[activePage];
   document.title = `${pageNames[activePage]} · 票栈`;
   const renderers = {invoices:renderInvoices,match:renderMatch,batches:renderBatches,settings:renderSettings,data:renderData,groups:renderGroups,mailboxes:renderMailboxes,account:renderAccount};
   ui.render($('#main'), renderers[activePage]());
   if (activePage === 'invoices') updateInvoiceTable();
+  if (activePage === 'batches') updateBatches();
   if (activePage === 'mailboxes' && mailboxData === null && !mailboxLoading) loadMailboxes();
   if (activePage === 'mailboxes' && receiptData === null && !receiptLoading && !receiptError) loadReceiptAddresses();
+}
+function advancedFilterCount() {
+  return ['project_id','date_from','date_to','min','max'].filter(key=>filters[key]).length;
 }
 function renderInvoices() {
   const s = state.summary;
@@ -136,17 +139,51 @@ function renderInvoices() {
   const available = state.invoices.filter(i => i.verified && i.status === 'available');
   const submitted = state.invoices.filter(i => i.status === 'submitted');
   const reviewReminder = pending ? `<section class="review-reminder" aria-labelledby="review-reminder-title">
-    <h2 id="review-reminder-title">你有 ${pending.toLocaleString('zh-CN')} 张发票待核对</h2>
-    <div class="actions">
-      <button class="btn" data-action="show-review-list">查看列表</button>
-      <button class="btn primary" data-action="start-review">开始核对</button>
-    </div>
+    <i data-symbol="clock"></i><h2 id="review-reminder-title">${pending.toLocaleString('zh-CN')} 张发票待核对</h2>
+    <button class="link-button" data-action="show-review-list">查看列表</button>
+    <button class="link-button" data-action="start-review">开始核对<i data-symbol="next"></i></button>
   </section>` : '';
-  return heading('票库',`<button class="btn" data-action="new-invoice">手动录入</button><button class="btn primary" data-action="import"><span class="plus">＋</span>导入发票</button>`) +
-  reviewReminder +
-  `<section class="stats" aria-label="票库概览"><div class="stat featured"><div class="stat-label">可报销金额</div><div class="stat-value"><small>¥</small>${fmt(s.available_cents)}</div><p class="stat-note">${available.length} 张发票</p></div><div class="stat"><div class="stat-label">待报销金额</div><div class="stat-value"><small>¥</small>${fmt(s.submitted_cents)}</div><p class="stat-note">${submitted.length} 张已提交</p></div></section>
-  <section class="upload-strip" id="drop-zone" aria-label="拖放导入发票"><div class="upload-mark" aria-hidden="true">↥</div><div class="upload-copy"><h3>拖入发票，批量导入</h3><p>PDF、图片、OFD、XML、ZIP</p></div><label class="import-destination"><span>导入归属</span><select id="import-group" aria-label="导入发票归属">${groupOptions(importGroup)}</select></label><button class="btn" data-action="import">选择文件</button></section>
-  <section class="panel" aria-label="发票列表"><div class="filters"><label class="search-field"><span aria-hidden="true">⌕</span><input id="invoice-search" data-filter="q" value="${esc(filters.q)}" placeholder="搜索销售方、发票号码、抬头…" aria-label="搜索发票"></label><select data-filter="group_id" aria-label="筛选发票归属">${groupOptions(filters.group_id,{all:true})}</select><select data-filter="category" aria-label="筛选类别">${categoryOptions(filters.category)}</select><select data-filter="status" aria-label="筛选状态"><option value="">全部状态</option>${[['my-review','本人待核对'],['review','待核对'],['available','可报销'],['draft','草稿占用'],['submitted','已提交'],['paid','已报销']].map(([value,label])=>`<option value="${value}" ${filters.status===value?'selected':''}>${label}</option>`).join('')}</select><button class="btn small" data-action="toggle-filters" aria-expanded="false">更多筛选 <span aria-hidden="true">⌄</span></button><div class="filter-details" id="extra-filters" hidden><select data-filter="project_id" aria-label="筛选项目">${projectOptions(filters.project_id)}</select><input type="date" data-filter="date_from" value="${esc(filters.date_from)}" aria-label="最早开票日期"><input type="date" data-filter="date_to" value="${esc(filters.date_to)}" aria-label="最晚开票日期"><input inputmode="decimal" data-filter="min" value="${esc(filters.min)}" placeholder="最低金额（元）" aria-label="最低金额"><input inputmode="decimal" data-filter="max" value="${esc(filters.max)}" placeholder="最高金额（元）" aria-label="最高金额"><button class="btn small ghost" data-action="clear-filters">清空筛选</button></div></div><div class="table-meta"><span id="table-count"></span><span>人民币 CNY</span></div><div id="selection-bar" class="selection-bar" hidden></div><div id="invoice-table"></div></section>`;
+  const advanced = advancedFilterCount();
+  return `<div id="drop-zone">
+    ${heading('票库',`
+      <button class="btn" data-action="new-invoice"><i data-symbol="write"></i>手动录入</button>
+      <div class="import-tools" role="group" aria-label="导入发票">
+        <button class="btn primary" data-action="import" title="选择文件或拖入票库，支持 PDF、图片、OFD、XML 和 ZIP"><i data-symbol="add"></i>导入发票</button>
+        <select id="import-group" aria-label="导入发票归属" title="导入发票归属">${groupOptions(importGroup)}</select>
+      </div>`)}
+    <p id="import-notice" role="status" ${importGroup?'':'hidden'}>导入后将分享至「<span>${esc(groupName(importGroup))}</span>」</p>
+    <div class="drop-prompt" aria-hidden="true"><i data-symbol="upload"></i><strong>松开以导入到<span id="drop-target"></span></strong>PDF、图片、OFD、XML、ZIP</div>
+    <section class="stats${[s.available_cents,s.submitted_cents].some(n=>fmt(n).length>9)?' large-amounts':''}" aria-label="票库概览">
+      <div class="stat featured">
+        <div><h2>可报销金额</h2><div class="stat-value"><small>¥</small>${fmt(s.available_cents)}</div><p>${available.length} 张发票</p></div>
+        <i data-art="filed"></i>
+      </div>
+      <div class="stat">
+        <div><h2>待报销金额</h2><div class="stat-value"><small>¥</small>${fmt(s.submitted_cents)}</div><p>${submitted.length} 张已提交</p></div>
+        <i data-art="sent"></i>
+      </div>
+    </section>
+    ${reviewReminder}
+    <section class="panel ledger" aria-label="发票列表">
+      <div class="filters">
+        <label class="search-field"><i data-symbol="search"></i><input id="invoice-search" data-filter="q" value="${esc(filters.q)}" placeholder="搜索发票" title="搜索销售方、发票号码、抬头、备注或文件名" aria-label="搜索发票"></label>
+        <select data-filter="group_id" aria-label="筛选发票归属">${groupOptions(filters.group_id,{all:true})}</select>
+        <select data-filter="category" aria-label="筛选类别">${categoryOptions(filters.category)}</select>
+        <select data-filter="status" aria-label="筛选状态"><option value="">全部状态</option>${[['my-review','本人待核对'],['review','待核对'],['available','可报销'],['draft','草稿占用'],['submitted','已提交'],['paid','已报销']].map(([value,label])=>`<option value="${value}" ${filters.status===value?'selected':''}>${label}</option>`).join('')}</select>
+        <button class="btn small" data-action="toggle-filters" aria-expanded="${Boolean(advanced)}" aria-controls="extra-filters"><i data-symbol="filter"></i>更多筛选</button>
+        <div class="filter-details" id="extra-filters" ${advanced?'':'hidden'}>
+          <label class="field"><span>项目</span><select data-filter="project_id">${projectOptions(filters.project_id)}</select></label>
+          <label class="field"><span>开票日期从</span><input type="date" data-filter="date_from" value="${esc(filters.date_from)}" aria-label="最早开票日期"></label>
+          <label class="field"><span>至</span><input type="date" data-filter="date_to" value="${esc(filters.date_to)}" aria-label="最晚开票日期"></label>
+          <label class="field"><span>最低金额（元）</span><input inputmode="decimal" data-filter="min" value="${esc(filters.min)}" placeholder="不限" aria-label="最低金额"></label>
+          <label class="field"><span>最高金额（元）</span><input inputmode="decimal" data-filter="max" value="${esc(filters.max)}" placeholder="不限" aria-label="最高金额"></label>
+          <button class="link-button" data-action="clear-filters">清空筛选</button>
+        </div>
+      </div>
+      <div id="invoice-table"></div>
+      <div id="selection-bar" class="selection-bar" hidden></div>
+    </section>
+  </div>`;
 }
 function visibleInvoices() {
   return state.invoices.filter(i => {
@@ -169,14 +206,42 @@ function visibleInvoices() {
 }
 function updateInvoiceTable() {
   const invoices = visibleInvoices();
-  $('#table-count').textContent = `共 ${invoices.length} 张发票${invoices.length !== state.invoices.length ? ` · 票库 ${state.invoices.length} 张` : ''}`;
+  const count = `${invoices.length} 张`;
+  const advanced = advancedFilterCount();
+  const toggle = $('[data-action=toggle-filters]');
+  toggle.classList.toggle('has-filters',advanced>0);
+  toggle.title = advanced ? `已应用 ${advanced} 个附加条件` : '按项目、日期或金额筛选';
   updateSelection();
   if (!invoices.length) {
-    ui.render($('#invoice-table'), state.invoices.length ? empty('没有符合条件的发票','调整筛选条件，再找找看。','<button class="btn" data-action="clear-filters">清空筛选</button>') : empty('暂无发票','导入后核对票面信息，即可匹配和报销。','<button class="btn primary" data-action="import">导入第一张发票</button><button class="btn ghost" data-action="new-invoice">手动录入</button>'));
+    ui.render($('#invoice-table'), state.invoices.length ? empty('没有符合条件的发票','调整筛选条件，再找找看。','<button class="btn" data-action="clear-filters">清空筛选</button>') : empty('暂无发票','可拖入 PDF、图片、OFD、XML 或 ZIP 文件。','<button class="btn" data-action="import"><i data-symbol="upload"></i>选择文件</button>'));
     return;
   }
   const eligible = invoices.filter(i=>i.verified && i.status === 'available');
-  ui.render($('#invoice-table'), `<div class="table-scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="选中当前筛选下所有可报销发票" ${eligible.length && eligible.every(i=>selected.has(i.id))?'checked':''} ${!eligible.length?'disabled':''}></th><th>发票信息</th><th>归属 / 上传者</th><th>类别 / 项目</th><th>开票日期</th><th class="align-right">价税合计</th><th>状态</th><th class="align-right">操作</th></tr></thead><tbody>${invoices.map(i=>`<tr><td><input type="checkbox" data-select="${esc(i.id)}" aria-label="选择 ${esc(i.seller || i.file_name || '发票')}" ${selected.has(i.id)?'checked':''} ${i.verified && i.status === 'available'?'':'disabled'}></td><td><span class="invoice-title">${esc(i.seller || i.file_name || '待补充销售方')}</span><span class="invoice-sub number">${esc(i.number || '待补充发票号码')}</span></td><td>${invoiceSource(i)}</td><td><span class="tag">${esc(i.category || '其他')}</span><span class="invoice-sub">${esc(projectName(i.project_id))}</span></td><td class="number text-muted">${esc(i.date || '待核对')}</td><td class="align-right money">¥ ${fmt(i.amount_cents)}</td><td>${invoiceBadge(i)}</td><td class="align-right"><div class="invoice-row-actions"><button class="link-button" data-action="preview-original" data-url="${esc(i.file_url)}" data-original-id="${esc(i.id)}" data-filename="${esc(i.file_name)}" ${i.file_url?'':'disabled title="此记录没有原件"'}>预览</button><button class="link-button" data-action="edit-invoice" data-id="${esc(i.id)}">${canEditInvoice(i)?'核对':'查看'}</button></div></td></tr>`).join('')}</tbody></table></div>`);
+  ui.render($('#invoice-table'), `<div class="table-scroll"><table>
+    <thead><tr>
+      <th><input type="checkbox" id="select-all" aria-label="选中当前筛选下所有可报销发票" ${eligible.length && eligible.every(i=>selected.has(i.id))?'checked':''} ${!eligible.length?'disabled':''}></th>
+      <th>发票信息 <span id="table-count">${count}</span></th><th>归属 / 上传者</th><th>类别 / 项目</th><th>开票日期</th>
+      <th class="align-right">价税合计（元）</th><th>状态</th><th class="align-right">操作</th>
+    </tr></thead>
+    <tbody>${invoices.map(i=>{
+      const amount = fmt(i.amount_cents);
+      return `<tr class="${amount.length>10?'large-amount':''}">
+        <td><input type="checkbox" data-select="${esc(i.id)}" aria-label="选择 ${esc(i.seller || i.file_name || '发票')}" ${selected.has(i.id)?'checked':''} ${i.verified && i.status === 'available'?'':'disabled'}></td>
+        <td><div class="invoice-info"><span class="category-icon" data-category="${esc(i.category)}"><i data-symbol="${esc(i.category)}"></i></span><div><span class="invoice-title">${esc(i.seller || i.file_name || '待补充销售方')}</span><span class="invoice-sub number">${esc(i.number || '待补充发票号码')}</span></div></div></td>
+        <td>${invoiceSource(i)}</td>
+        <td><span class="tag">${esc(i.category || '其他')}</span><span class="invoice-sub">${esc(projectName(i.project_id))}</span></td>
+        <td class="number text-muted">${esc(i.date || '待核对')}</td>
+        <td class="align-right money">¥ ${amount}</td>
+        <td>${invoiceBadge(i)}</td>
+        <td class="align-right"><div class="invoice-row-actions">
+          <button class="link-button" data-action="preview-original" data-url="${esc(i.file_url)}" data-original-id="${esc(i.id)}" data-filename="${esc(i.file_name)}" ${i.file_url?'':'disabled title="此记录没有原件"'}>预览</button>
+          <button class="link-button" data-action="edit-invoice" data-id="${esc(i.id)}">${canEditInvoice(i)?'核对':'查看'}</button>
+        </div></td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`);
+  const all = $('#select-all');
+  all.indeterminate = !all.checked && eligible.some(i=>selected.has(i.id));
 }
 function updateSelection() {
   const bar = $('#selection-bar');
@@ -186,38 +251,42 @@ function updateSelection() {
   ui.render(bar, `<span>已选 ${selected.size} 张</span><button class="link-button" data-action="clear-selection">取消选择</button><strong>¥ ${fmt(total)}</strong><button class="btn primary small" data-action="create-selected">创建报销草稿</button>`);
 }
 function renderMatch() {
-  return `<div class="page-heading match-heading"><h1>智能匹配</h1></div>` + `<div class="two-column match-layout"><section class="panel match-form" tabindex="0" aria-label="匹配条件"><div class="panel-header"><h2>设置匹配条件</h2></div><form data-form="match" class="panel-body form-stack"><label class="field wide"><span>目标金额（元）</span><div class="currency-input"><input class="target-input" name="target" inputmode="decimal" placeholder="0.00" value="${esc(matchValues.target)}" required autocomplete="off" aria-label="目标金额（元）"></div><small>最多 100,000 元，支持精确到分</small></label><fieldset class="match-direction wide" aria-describedby="match-direction-help"><legend>匹配方式</legend><div class="match-direction-options"><label><input type="radio" name="direction" value="above" ${matchValues.direction==='above'?'checked':''}>稍多</label><label><input type="radio" name="direction" value="below" ${matchValues.direction==='below'?'checked':''}>稍少</label></div><small id="match-direction-help">稍多：恰好或超出最少；稍少：恰好或低于且最接近目标。</small></fieldset><label class="field wide"><span>发票来源</span><select name="source">${sourceOptions(matchValues.source)}</select><small>同等金额优先个人发票，其次群组中本人的发票，再选他人的群组发票。</small></label><label class="field"><span>发票类别</span><select name="category">${categoryOptions(matchValues.category)}</select></label><label class="field"><span>所属项目</span><select name="project_id">${projectOptions(matchValues.project_id)}</select></label><div class="form-grid wide"><label class="field"><span>开票日期 · 从</span><input type="date" name="date_from" value="${esc(matchValues.date_from)}"></label><label class="field"><span>至</span><input type="date" name="date_to" value="${esc(matchValues.date_to)}"></label></div><label class="field wide"><span>发票抬头</span><input name="buyer" value="${esc(matchValues.buyer)}" placeholder="填写完整抬头，精确匹配"></label><label class="field wide"><span>月度报销额度</span><select name="quota_id">${quotaOptions(matchValues.quota_id)}</select><small>选择额度后，匹配金额受剩余额度约束。</small></label><div class="inline-error wide" data-error></div><button class="btn primary wide" type="submit">开始匹配 <span aria-hidden="true">→</span></button><p class="hint wide">仅使用已核对、未被报销单占用的发票。</p></form></section><section id="match-results" aria-live="polite" tabindex="0" aria-label="匹配结果">${renderMatchResults()}</section></div>`;
+  return `<div class="page-heading match-heading"><h1>智能匹配</h1></div>` + `<div class="two-column match-layout"><section class="panel match-form" tabindex="0" aria-label="匹配条件"><form data-form="match" class="panel-body form-grid"><label class="field wide"><span>目标金额（元）</span><div class="currency-input"><input class="target-input" name="target" inputmode="decimal" placeholder="0.00" value="${esc(matchValues.target)}" required autocomplete="off" aria-label="目标金额（元）"></div><small>最高 100,000 元，可精确到分</small></label><fieldset class="match-direction wide" aria-describedby="match-direction-help"><legend>匹配方式</legend><div class="match-direction-options"><label><input type="radio" name="direction" value="above" ${matchValues.direction==='above'?'checked':''}>稍多</label><label><input type="radio" name="direction" value="below" ${matchValues.direction==='below'?'checked':''}>稍少</label></div><small id="match-direction-help">优先凑齐目标金额。凑不齐时，按所选方向取最接近的金额。</small></fieldset><label class="field wide"><span>发票来源</span><select name="source">${sourceOptions(matchValues.source)}</select><small>同额时优先用个人票，再用本人分享的票，最后用他人分享的票。</small></label><label class="field"><span>发票类别</span><select name="category">${categoryOptions(matchValues.category)}</select></label><label class="field"><span>所属项目</span><select name="project_id">${projectOptions(matchValues.project_id)}</select></label><div class="form-grid wide"><label class="field"><span>开票日期 · 从</span><input type="date" name="date_from" value="${esc(matchValues.date_from)}"></label><label class="field"><span>至</span><input type="date" name="date_to" value="${esc(matchValues.date_to)}"></label></div><label class="field wide"><span>发票抬头</span><input name="buyer" value="${esc(matchValues.buyer)}" placeholder="填写完整抬头，精确匹配"></label><label class="field wide"><span>月度报销额度</span><select name="quota_id">${quotaOptions(matchValues.quota_id)}</select><small>选择额度后，匹配金额受剩余额度约束。</small></label><div class="match-submit wide"><div class="inline-error" data-error role="alert"></div><button class="btn primary" type="submit"><i data-symbol="match"></i>开始匹配</button><p class="hint">仅使用已核对、未被报销单占用的发票。</p></div></form></section><section id="match-results" aria-live="polite" tabindex="0" aria-label="匹配结果">${renderMatchResults()}</section></div>`;
 }
 function renderMatchResults() {
-  if (!matchData) return `<div class="panel">${empty('暂无匹配结果','输入目标金额，开始匹配。','','⌘')}</div>`;
-  if (!matchData.combinations?.length) return `<div class="panel">${empty(matchData.direction==='below'?'暂无合适组合':'额度不足',`${esc(matchData.message)} 本次找到 ${matchData.candidate_count || 0} 张候选发票。`,'<a class="btn" href="#invoices">返回票库</a>','⌘')}</div>`;
+  if (!matchData) return `<div class="panel">${empty('暂无匹配结果','输入目标金额，开始匹配。','','match')}</div>`;
+  if (!matchData.combinations?.length) return `<div class="panel">${empty(matchData.direction==='below'?'暂无合适组合':'额度不足',`${esc(matchData.message)} 本次找到 ${matchData.candidate_count || 0} 张候选发票。`,'<a class="btn" href="#invoices">返回票库</a>','match')}</div>`;
   return `<div class="list-head"><h2>可选组合</h2><span class="result-count">${matchData.candidate_count} 张候选 · ${matchData.direction==='below'?'稍少':'稍多'} · ${matchData.combinations.length} 个方案</span></div>${matchData.combinations.map((combo,index)=>{
     const gap = combo.total_cents - matchData.target_cents;
     return `<article class="match-result"><div class="result-top"><div><h3>方案 ${String(index+1).padStart(2,'0')} ${gap===0?'<span class="badge available">精确匹配</span>':''}</h3>${gap!==0?`<p>${gap>0?'超出':'低于'}目标 ¥${fmt(Math.abs(gap))}</p>`:''}</div><div class="result-amount">¥ ${fmt(combo.total_cents)}</div></div><div class="mini-list">${combo.invoices.map(i=>`<div class="mini-item"><div>${esc(i.seller || i.file_name || '未命名发票')}<div class="minor">${esc(i.date || '未填写日期')} · ${esc(i.category)} · ${(i.groups || []).map(g=>esc(g.name)).join('、') || '个人'} · ${i.owner_id===currentUser?.id?'本人':esc(i.owner_name || '群组成员')}</div></div><span class="money">¥ ${fmt(i.amount_cents)}</span></div>`).join('')}</div><div class="result-footer"><span>${combo.invoice_ids.length} 张发票 · 创建后将被草稿占用</span><button class="btn primary small" data-action="use-combination" data-index="${index}">选择此组合</button></div></article>`;
   }).join('')}`;
 }
-document.addEventListener('batchfilter',event=>{batchFilter=event.detail;renderPage();});
+document.addEventListener('batchfilter',event=>{batchFilter=event.detail;updateBatches();});
 function renderBatches() {
+  return heading('报销单','<a class="btn primary" href="#match"><i data-symbol="match"></i>匹配发票建单</a>') + `<div class="batch-filters"><label class="field"><span>报销归属</span><select data-view-group="batches">${groupOptions(batchGroupFilter,{all:true})}</select></label><div class="tabs" role="group" aria-label="筛选报销单状态">${[['','全部'],['draft','草稿'],['submitted','已提交'],['paid','已报销'],['rejected','已退回'],['cancelled','已撤销']].map(([value,label])=>`<button class="${batchFilter===value?'active':''}" data-action="batch-filter" data-value="${value}">${label}</button>`).join('')}</div></div><div id="batch-list"></div>`;
+}
+function updateBatches() {
   const batches = state.batches.filter(b => (!batchFilter || b.status === batchFilter) && matchesGroup(b,batchGroupFilter));
-  return heading('报销单','<a class="btn primary" href="#match">匹配发票建单</a>') + `<div class="page-filters"><label class="field"><span>报销归属</span><select data-view-group="batches">${groupOptions(batchGroupFilter,{all:true})}</select></label></div><div class="tabs" role="group" aria-label="筛选报销单状态">${[['','全部'],['draft','草稿'],['submitted','已提交'],['paid','已报销'],['rejected','已退回'],['cancelled','已撤销']].map(([value,label])=>`<button class="${batchFilter===value?'active':''}" data-action="batch-filter" data-value="${value}">${label}</button>`).join('')}</div>${batches.length?`<div class="batch-grid">${batches.map(b=>`<article class="batch-card"><div class="card-top"><div><h3>${esc(b.name)}</h3><p class="number">${esc(String(b.created_at || '').slice(0,10))} 创建</p></div><span class="badge ${esc(b.status)}">${esc(batchNames[b.status])}</span></div><div class="batch-total">¥ ${fmt(b.total_cents)}</div><p class="batch-detail">${b.invoice_ids?.length || b.items?.length || 0} 张发票 · ${esc(groupName(b.group_id))} · ${esc(projectName(b.project_id))} · ${esc(b.month || '')}</p><div class="batch-actions"><button class="btn small" data-action="batch-detail" data-id="${esc(b.id)}">查看明细</button><button class="btn small" data-action="download" data-url="/api/batches/${encodeURIComponent(b.id)}/export" data-filename="报销单.zip">导出报销包</button>${b.can_manage!==false && b.status==='draft'?`<button class="btn primary small" data-action="batch-status" data-id="${esc(b.id)}" data-status="submitted">标记已提交</button>`:''}${b.can_manage!==false && b.status==='submitted'?`<button class="btn primary small" data-action="batch-status" data-id="${esc(b.id)}" data-status="paid">标记已报销</button>`:''}</div></article>`).join('')}</div>`:`<div class="panel">${empty('还没有'+(batchFilter?batchNames[batchFilter]:'')+'报销单','在票库勾选发票，或通过智能匹配选择组合，即可创建一张报销草稿。','<a class="btn primary" href="#match">去匹配发票</a><a class="btn ghost" href="#invoices">去票库选票</a>','☷')}</div>`}`;
+  ui.render($('#batch-list'), batches.length?`<div class="batch-grid">${batches.map(b=>`<article class="batch-card"><div class="card-top"><div><h3>${esc(b.name)}</h3><p class="number">${esc(String(b.created_at || '').slice(0,10))} 创建</p></div><span class="badge ${esc(b.status)}">${esc(batchNames[b.status])}</span></div><div class="batch-total">¥ ${fmt(b.total_cents)}</div><p class="batch-detail">${b.invoice_ids?.length || b.items?.length || 0} 张发票 · ${esc(groupName(b.group_id))} · ${esc(projectName(b.project_id))} · ${esc(b.month || '')}</p><div class="batch-actions"><button class="btn small" data-action="batch-detail" data-id="${esc(b.id)}">查看明细</button><button class="btn small" data-action="download" data-url="/api/batches/${encodeURIComponent(b.id)}/export" data-filename="报销单.zip">导出报销包</button>${b.can_manage!==false && b.status==='draft'?`<button class="btn primary small" data-action="batch-status" data-id="${esc(b.id)}" data-status="submitted">标记已提交</button>`:''}${b.can_manage!==false && b.status==='submitted'?`<button class="btn primary small" data-action="batch-status" data-id="${esc(b.id)}" data-status="paid">标记已报销</button>`:''}</div></article>`).join('')}</div>`:`<div class="panel">${empty('还没有'+(batchFilter?batchNames[batchFilter]:'')+'报销单','在票库勾选发票，或通过智能匹配选择组合，即可创建一张报销草稿。','<a class="btn primary" href="#match">去匹配发票</a><a class="btn ghost" href="#invoices">去票库选票</a>','batches')}</div>`);
 }
 function renderSettings() {
   const projects=state.projects.filter(p=>matchesGroup(p,settingsGroupFilter));
   const quotas=state.quotas.filter(q=>matchesGroup(q,settingsGroupFilter));
-  return heading('项目与额度') + `<div class="page-filters"><label class="field"><span>项目与额度归属</span><select data-view-group="settings">${groupOptions(settingsGroupFilter,{all:true})}</select></label></div><div class="settings-grid"><section class="panel"><div class="panel-header"><h2>项目</h2><button class="btn small" data-action="new-project">＋ 新建</button></div>${projects.length?`<div class="simple-list">${projects.map(p=>`<div class="project-item"><div class="quota-head"><h3>${esc(p.name)}</h3><span class="tag">${esc(groupName(p.group_id))}</span><span class="project-count">${state.invoices.filter(i=>i.project_id===p.id).length} 张发票</span></div>${p.note?`<p>${esc(p.note)}</p>`:''}</div>`).join('')}</div>`:empty('暂无项目','按差旅、办公等用途归集发票。','<button class="btn" data-action="new-project">新建第一个项目</button>','⊞')}</section><section class="panel"><div class="panel-header"><div><h2>月度报销额度</h2><p>创建草稿时选择额度，即计入已用金额</p></div><button class="btn small" data-action="new-quota">＋ 新建</button></div>${quotas.length?`<div class="simple-list">${quotas.map(q=>`<div class="quota-item"><div class="quota-head"><div><span class="number">${esc(q.month)}</span> <span class="tag">${esc(groupName(q.group_id))}</span> <span class="tag">${esc(q.category)}</span></div><strong>¥ ${fmt(q.amount_cents)}</strong></div><div class="progress-track" role="progressbar" aria-label="${esc(q.month)} ${esc(q.category)}额度使用情况" aria-valuemin="0" aria-valuemax="${q.amount_cents}" aria-valuenow="${q.used_cents}"><div class="progress-fill" style="width:${Math.min(100,Math.max(0,q.amount_cents?q.used_cents/q.amount_cents*100:0))}%"></div></div><div class="quota-bottom"><span>已用 ¥${fmt(q.used_cents)} · 剩余 ¥${fmt(q.remaining_cents)}</span>${canManageQuota(q.group_id) && !state.batches.some(b=>b.quota_id===q.id)?`<button class="link-button" data-action="delete-quota" data-id="${esc(q.id)}">删除</button>`:''}</div></div>`).join('')}</div><div class="panel-body"><p class="hint">只有关联该额度的报销单才计入使用；草稿、已提交和已报销均占用额度，撤销或退回后释放。月份为报销月份。</p></div>`:empty('暂无月度额度','按月份与类别设置报销上限。','<button class="btn" data-action="new-quota">设置月度额度</button>','◷')}</section></div>`;
+  return heading('项目与额度') + `<div class="page-filters"><label class="field"><span>项目与额度归属</span><select data-view-group="settings">${groupOptions(settingsGroupFilter,{all:true})}</select></label></div><div class="settings-grid"><section class="panel"><div class="panel-header"><h2>项目</h2><button class="btn small" data-action="new-project"><i data-symbol="add"></i>新建</button></div>${projects.length?`<div class="simple-list">${projects.map(p=>`<div class="project-item"><div class="quota-head"><h3>${esc(p.name)}</h3><span class="tag">${esc(groupName(p.group_id))}</span><span class="project-count">${state.invoices.filter(i=>i.project_id===p.id).length} 张发票</span></div>${p.note?`<p>${esc(p.note)}</p>`:''}</div>`).join('')}</div>`:empty('暂无项目','按差旅、办公等用途归集发票。','<button class="btn" data-action="new-project">新建第一个项目</button>','settings')}</section><section class="panel"><div class="panel-header"><div><h2>月度报销额度</h2><p>创建草稿时关联额度，即占用相应金额</p></div><button class="btn small" data-action="new-quota"><i data-symbol="add"></i>新建</button></div>${quotas.length?`<div class="simple-list">${quotas.map(q=>`<div class="quota-item"><div class="quota-head"><div><span class="number">${esc(q.month)}</span> <span class="tag">${esc(groupName(q.group_id))}</span> <span class="tag">${esc(q.category)}</span></div><strong>¥ ${fmt(q.amount_cents)}</strong></div><div class="progress-track" role="progressbar" aria-label="${esc(q.month)} ${esc(q.category)}额度使用情况" aria-valuemin="0" aria-valuemax="${q.amount_cents}" aria-valuenow="${q.used_cents}"><div class="progress-fill" style="width:${Math.min(100,Math.max(0,q.amount_cents?q.used_cents/q.amount_cents*100:0))}%"></div></div><div class="quota-bottom"><span>已用 ¥${fmt(q.used_cents)} · 剩余 ¥${fmt(q.remaining_cents)}</span>${canManageQuota(q.group_id) && !state.batches.some(b=>b.quota_id===q.id)?`<button class="link-button" data-action="delete-quota" data-id="${esc(q.id)}">删除</button>`:''}</div></div>`).join('')}</div><div class="panel-body"><p class="hint">按报销月份计入额度。已提交和已报销的单据继续占用额度，撤销或退回后释放。</p></div>`:empty('暂无月度额度','按月份与类别设置报销上限。','<button class="btn" data-action="new-quota">设置月度额度</button>','clock')}</section></div>`;
 }
 function renderAccount() {
   return heading('账号设置') + `<div class="settings-grid"><section class="panel"><div class="panel-header"><h2>个人资料</h2></div><form data-form="profile" class="panel-body form-stack"><label class="field"><span>用户名</span><input name="name" value="${esc(currentUser.name)}" autocomplete="nickname" maxlength="80" required><small>支持中文，仅用于显示，不用于登录。</small></label><label class="field"><span>登录邮箱</span><input name="email" type="email" value="${esc(currentUser.email)}" autocomplete="email" maxlength="254" required></label><label class="field"><span>当前密码</span><input name="current_password" type="password" autocomplete="current-password" maxlength="128" required></label><p class="hint">修改邮箱后，请使用新邮箱登录，其他设备需要重新登录。收票地址与已绑定的收件箱保持原有归属。</p><div class="inline-error" data-error role="alert"></div><button class="btn primary" type="submit">保存资料</button></form></section><section class="panel"><div class="panel-header"><h2>修改密码</h2></div><form data-form="password" class="panel-body form-stack"><label class="field"><span>当前密码</span><input name="current_password" type="password" autocomplete="current-password" maxlength="128" required></label><label class="field"><span>新密码</span><input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>10 至 128 个字符</small></label><label class="field"><span>确认新密码</span><input name="confirm_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="hint">修改成功后，当前设备保持登录，其他设备需要重新登录。</p><div class="inline-error" data-error role="alert"></div><button class="btn primary" type="submit">修改密码</button></form></section></div>`;
 }
 function renderData() {
-  return heading('数据管理') + `<div class="data-grid"><section class="data-card"><div class="data-icon" aria-hidden="true">▦</div><h2>导出票库台账</h2><p>导出全部可见发票的信息、金额、类别与报销状态。</p><button class="btn primary" data-action="download" data-url="/api/export?unified=true" data-filename="发票台账.xlsx">导出 Excel ↓</button></section><section class="data-card"><div class="data-icon" aria-hidden="true">▣</div><h2>个人数据备份</h2><p>打包你自己的发票信息与原件，不包含其他用户的私人数据。</p><button class="btn" data-action="download" data-url="/api/backup" data-filename="票栈备份.zip">下载个人备份 ↓</button></section></div><div class="data-note">共有 ${state.invoices.length} 张可见发票、${state.batches.length} 张报销单。</div>`;
+  return heading('数据管理') + `<div class="data-grid"><section class="data-card"><div class="data-icon" aria-hidden="true"><i data-symbol="sheet"></i></div><h2>导出票库台账</h2><p>导出全部可见发票的信息、金额、类别与报销状态。</p><button class="btn primary" data-action="download" data-url="/api/export?unified=true" data-filename="发票台账.xlsx"><i data-symbol="download"></i>导出 Excel</button></section><section class="data-card"><div class="data-icon" aria-hidden="true"><i data-symbol="data"></i></div><h2>个人数据备份</h2><p>打包你自己的发票信息与原件，不包含其他用户的私人数据。</p><button class="btn" data-action="download" data-url="/api/backup" data-filename="票栈备份.zip"><i data-symbol="download"></i>下载个人备份</button></section></div><div class="data-note">共有 ${state.invoices.length} 张可见发票、${state.batches.length} 张报销单。</div>`;
 }
 function openModal(title,subtitle,content,footer = '',formName = '',formData = '') {
   cleanupOriginalViewers(modal);
   modal.classList.toggle('invoice-dialog',formName==='invoice');
-  ui.render(modal, `<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="icon-btn" data-action="close-modal" aria-label="关闭对话框">×</button></div>${formName?`<form data-form="${formName}" ${formData}>`:''}<div class="modal-body">${content}<div class="inline-error spaced" data-error></div></div>${footer?`<div class="modal-footer">${footer}</div>`:''}${formName?'</form>':''}`);
+  ui.render(modal, `<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="icon-btn" data-action="close-modal" aria-label="关闭对话框"><i data-symbol="close"></i></button></div>${formName?`<form data-form="${formName}" ${formData}>`:''}<div class="modal-body">${content}<div class="inline-error spaced" data-error role="alert"></div></div>${footer?`<div class="modal-footer">${footer}</div>`:''}${formName?'</form>':''}`);
   ui.openDialog(modal, () => !modalBusy);
   const focusTarget = $('input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled)',modal);
+  $('.modal-body',modal).scrollTop=0;
   focusControl(focusTarget);
 }
 function closeModal() { if (!modalBusy) ui.closeDialog(modal); }
@@ -225,8 +294,26 @@ function invoiceModal(id, {reviewQueue = false} = {}) {
   const i = state.invoices.find(x=>x.id===id) || {id:'',seller:'',buyer:'',date:localDate(),category:'其他',number:'',amount_cents:0,note:'',verified:false,status:'available'};
   const locked = i.id && !canEditInvoice(i);
   const owned = !i.owner_id || i.owner_id === currentUser?.id;
-  const disabled = locked?'disabled':'';
-  const fields = `<div class="form-grid">${!i.id?`<label class="field wide"><span>发票归属</span><select name="group_id" data-destination>${groupOptions()}</select></label>`:''}<label class="field wide"><span>销售方</span><input name="seller" value="${esc(i.seller)}" placeholder="票面销售方名称" maxlength="200" ${disabled}></label><label class="field wide"><span>购买方 / 发票抬头</span><input name="buyer" value="${esc(i.buyer)}" placeholder="票面购买方名称" maxlength="200" ${disabled}></label><label class="field"><span>发票号码</span><input name="number" value="${esc(i.number)}" placeholder="保留完整号码" maxlength="100" ${disabled}></label><label class="field"><span>开票日期</span><input type="date" name="date" value="${esc(i.date)}" ${disabled}></label><label class="field"><span>价税合计（元）</span><input name="amount" value="${i.amount_cents?(i.amount_cents/100).toFixed(2):''}" inputmode="decimal" placeholder="0.00" ${disabled}></label><label class="field"><span>类别</span><select name="category" ${disabled}>${categories.map(c=>`<option ${c===i.category?'selected':''}>${c}</option>`).join('')}</select></label><label class="field wide"><span>所属项目</span><select name="project_id" ${disabled}>${projectOptions(i.project_id,'未分配项目',i.id?'*':'')}</select></label><label class="field wide"><span>备注</span><textarea name="note" maxlength="1000" placeholder="用途、行程或其他说明" ${disabled}>${esc(i.note)}</textarea></label></div>`;
+  const fields = locked ? `<dl class="detail-grid invoice-details">
+    <div class="wide"><dt>销售方</dt><dd>${esc(i.seller || '未填写')}</dd></div>
+    <div class="wide"><dt>购买方 / 发票抬头</dt><dd>${esc(i.buyer || '未填写')}</dd></div>
+    <div class="wide"><dt>发票号码</dt><dd>${esc(i.number || '未填写')}</dd></div>
+    <div><dt>开票日期</dt><dd>${esc(i.date || '未填写')}</dd></div>
+    <div><dt>价税合计（元）</dt><dd>${fmt(i.amount_cents)}</dd></div>
+    <div><dt>类别</dt><dd>${esc(i.category || '其他')}</dd></div>
+    <div><dt>所属项目</dt><dd>${esc(projectName(i.project_id))}</dd></div>
+    ${i.note?`<div class="wide"><dt>备注</dt><dd>${esc(i.note)}</dd></div>`:''}
+  </dl>` : `<div class="form-grid">
+    ${!i.id?`<label class="field wide"><span>发票归属</span><select name="group_id" data-destination>${groupOptions()}</select></label>`:''}
+    <label class="field wide"><span>销售方</span><input name="seller" value="${esc(i.seller)}" placeholder="票面销售方名称" maxlength="200"></label>
+    <label class="field wide"><span>购买方 / 发票抬头</span><input name="buyer" value="${esc(i.buyer)}" placeholder="票面购买方名称" maxlength="200"></label>
+    <label class="field"><span>发票号码</span><input name="number" value="${esc(i.number)}" placeholder="保留完整号码" maxlength="100"></label>
+    <label class="field"><span>开票日期</span><input type="date" name="date" value="${esc(i.date)}"></label>
+    <label class="field"><span>价税合计（元）</span><input name="amount" value="${i.amount_cents?(i.amount_cents/100).toFixed(2):''}" inputmode="decimal" placeholder="0.00"></label>
+    <label class="field"><span>类别</span><select name="category">${categories.map(c=>`<option ${c===i.category?'selected':''}>${c}</option>`).join('')}</select></label>
+    <label class="field wide"><span>所属项目</span><select name="project_id">${projectOptions(i.project_id,'未分配项目',i.id?'*':'')}</select></label>
+    <label class="field wide"><span>备注</span><textarea name="note" maxlength="1000" placeholder="用途、行程或其他说明">${esc(i.note)}</textarea></label>
+  </div>`;
   const original = i.file_url?`<section class="invoice-original"><div class="original-link"><span>${esc(i.file_name || '发票原件')}</span>${originalActions(i,'','放大预览')}</div>${originalViewerMarkup(i.file_url,i.file_name)}</section>`:'';
   const review = i.review_note && !i.verified?`<p class="hint warn" style="margin-bottom:20px">${esc(i.review_note)}</p>`:'';
   const lockedNote = locked?`<p class="hint" style="margin-bottom:20px">${i.owner_id && !owned?'这张发票由 '+esc(i.owner_name || '群组成员')+' 分享，票面信息由上传者维护。':'这张发票已被报销单占用，当前仅可查看。'}</p>`:'';
@@ -234,7 +321,7 @@ function invoiceModal(id, {reviewQueue = false} = {}) {
   const hasNextReview = reviewQueue && state.invoices.some(other => other.id !== i.id && needsInvoiceReview(other));
   const confirmLabel = hasNextReview ? '确认并核对下一张' : '确认核对';
   const queueAttribute = reviewQueue ? ` data-review-queue="${hasNextReview ? 'next' : 'last'}"` : '';
-  openModal(i.id?(locked?'发票详情':'核对发票'):'手动录入发票','',original+review+lockedNote+fields,`${i.id && owned?`<button type="button" class="btn" data-action="invoice-shares" data-id="${esc(i.id)}">群组分享</button>`:''}${i.id && !locked && !hasHistory?`<button type="button" class="btn danger left" data-action="delete-invoice" data-id="${esc(i.id)}">删除</button>`:''}<button type="button" class="btn" data-action="close-modal">${locked?'关闭':'取消'}</button>${!locked?`<button class="btn primary" type="submit">${confirmLabel}</button>`:''}`,'invoice',`data-id="${esc(i.id)}"${queueAttribute}`);
+  openModal(i.id?(locked?'发票详情':'核对发票'):'手动录入发票','',original+`<div class="invoice-fields">${review}${lockedNote}${fields}</div>`,`${i.id && owned?`<button type="button" class="btn" data-action="invoice-shares" data-id="${esc(i.id)}">群组分享</button>`:''}${i.id && !locked && !hasHistory?`<button type="button" class="btn danger left" data-action="delete-invoice" data-id="${esc(i.id)}">删除</button>`:''}<button type="button" class="btn" data-action="close-modal">${locked?'关闭':'取消'}</button>${!locked?`<button class="btn primary" type="submit">${confirmLabel}</button>`:''}`,'invoice',`data-id="${esc(i.id)}"${queueAttribute}`);
   const viewer = $('[data-original-viewer]',modal);
   if (viewer) loadOriginalViewer(viewer);
 }
@@ -311,7 +398,7 @@ async function loadOriginalViewer(viewer, page = 1) {
 async function previewOriginal(button) {
   cleanupOriginalViewers(preview);
   const name=button.dataset.filename;
-  ui.render(preview, `<div class="modal-head"><div><h2 id="preview-title">原件预览</h2><p>${esc(name)}</p></div><button type="button" class="icon-btn" data-action="close-preview" aria-label="关闭预览">×</button></div>${originalViewerMarkup(button.dataset.url,name)}<div class="modal-footer"><button type="button" class="btn" data-action="close-preview">返回</button><button type="button" class="btn primary" data-action="download" data-original-download="true" data-url="${esc(button.dataset.url)}" data-original-id="${esc(button.dataset.originalId)}" data-batch="${esc(button.dataset.batch || '')}" data-filename="${esc(name)}">下载原件</button></div>`);
+  ui.render(preview, `<div class="modal-head"><div><h2 id="preview-title">原件预览</h2><p>${esc(name)}</p></div><button type="button" class="icon-btn" data-action="close-preview" aria-label="关闭预览"><i data-symbol="close"></i></button></div>${originalViewerMarkup(button.dataset.url,name)}<div class="modal-footer"><button type="button" class="btn" data-action="close-preview">返回</button><button type="button" class="btn primary" data-action="download" data-original-download="true" data-url="${esc(button.dataset.url)}" data-original-id="${esc(button.dataset.originalId)}" data-batch="${esc(button.dataset.batch || '')}" data-filename="${esc(name)}">下载原件</button></div>`);
   ui.openDialog(preview, () => true);
   await loadOriginalViewer($('[data-original-viewer]',preview));
 }
@@ -454,16 +541,21 @@ document.addEventListener('click',async event=>{
     await runMutation(button,async()=>{await api(`/api/batches/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({status:next})});if(modal.hasAttribute('open'))ui.closeDialog(modal);await refresh();matchData=null;toast(`报销单已${next==='cancelled'?'撤销':next==='rejected'?'标记退回':next==='paid'?'标记为已报销':'标记为已提交'}。`);});
   }
 });
-document.addEventListener('inputfilter',({detail})=>{
-  if(filters[detail.field]!==detail.value){filters[detail.field]=detail.value;updateInvoiceTable();}
+document.addEventListener('input',({target})=>{
+  const key=target.dataset.filter;
+  if(key && target.matches('input') && filters[key]!==target.value){filters[key]=target.value;updateInvoiceTable();}
 });
 document.addEventListener('change',event=>{
   const el=event.target;
   if(el.matches('[data-rename-originals]')){$$('[data-rename-field]',modal).forEach(field=>{field.hidden=!el.checked;$('input',field).disabled=!el.checked;});}
   if(el.dataset.filter && filters[el.dataset.filter]!==el.value){filters[el.dataset.filter]=el.value;updateInvoiceTable();}
-  if(el.dataset.select){if(el.checked)selected.add(el.dataset.select);else selected.delete(el.dataset.select);updateSelection();const all=$('#select-all');if(all){const eligible=visibleInvoices().filter(i=>i.verified&&i.status==='available');all.checked=eligible.length>0&&eligible.every(i=>selected.has(i.id));all.indeterminate=eligible.some(i=>selected.has(i.id))&&!all.checked;all.dispatchEvent(new Event('checksync'));}}
-  if(el.id==='select-all'){visibleInvoices().filter(i=>i.verified&&i.status==='available').forEach(i=>el.checked?selected.add(i.id):selected.delete(i.id));updateInvoiceTable();}
-  if(el.id==='import-group')importGroup=el.value;
+  if(el.dataset.select){if(el.checked)selected.add(el.dataset.select);else selected.delete(el.dataset.select);updateSelection();const all=$('#select-all');if(all){const eligible=visibleInvoices().filter(i=>i.verified&&i.status==='available');all.checked=eligible.length>0&&eligible.every(i=>selected.has(i.id));all.indeterminate=eligible.some(i=>selected.has(i.id))&&!all.checked;}}
+  if(el.id==='select-all'){visibleInvoices().filter(i=>i.verified&&i.status==='available').forEach(i=>el.checked?selected.add(i.id):selected.delete(i.id));updateInvoiceTable();focusControl($('#select-all'));}
+  if(el.id==='import-group'){
+    importGroup=el.value;
+    $('#import-notice').hidden=!importGroup;
+    $('#import-notice span').textContent=groupName(importGroup);
+  }
   if(el.dataset.viewGroup){
     const view=el.dataset.viewGroup;
     if(view==='batches')batchGroupFilter=el.value;
@@ -522,7 +614,18 @@ document.addEventListener('submit',async event=>{
       ui.render($('#match-results'), '<div class="panel loading-state"><span class="spinner"></span><p>正在寻找合适的发票组合…</p></div>');
       const requestedUser=currentUser?.id;
       const matchResponse=await api('/api/match',{method:'POST',body:JSON.stringify(payload)});
-      if(requestedUser===currentUser?.id){matchData=matchResponse;if ($('#match-results')) ui.render($('#match-results'), renderMatchResults());}
+      if(requestedUser===currentUser?.id){
+        matchData=matchResponse;
+        const results=$('#match-results');
+        if(results) {
+          ui.render(results, renderMatchResults());
+          results.scrollTop=0;
+          if(form.isConnected && matchMedia('(max-width:900px)').matches) {
+            results.scrollIntoView({block:'start'});
+            focusControl(results);
+          }
+        }
+      }
     }else if(form.dataset.form==='batch'){
       await api('/api/batches',{method:'POST',body:JSON.stringify({unified:true,group_id:data.group_id || null,name:data.name.trim(),invoice_ids:JSON.parse(form.dataset.ids),project_id:data.project_id || null,quota_id:data.quota_id || null,month:data.month})});
       selected.clear();matchData=null;ui.closeDialog(modal);await refresh({render:false});location.hash='batches';if(activePage==='batches')renderPage();toast('报销草稿已创建。');
@@ -531,21 +634,30 @@ document.addEventListener('submit',async event=>{
     }else if(form.dataset.form==='quota'){
       await api('/api/quotas',{method:'POST',body:JSON.stringify({group_id:data.group_id || null,month:data.month,category:data.category,amount_cents:cents(data.amount)})});ui.closeDialog(modal);await refresh();toast('额度已保存。');
     }
-  }catch(error){errorBox.textContent=error.message;if(form.dataset.form==='invoice')errorBox.scrollIntoView({block:'nearest'});if(form.dataset.form==='match' && $('#match-results'))ui.render($('#match-results'), renderMatchResults());}
+  }catch(error){
+    errorBox.textContent=error.message;
+    if(form.dataset.form==='match' && $('#match-results'))ui.render($('#match-results'), renderMatchResults());
+    if(form.isConnected)errorBox.scrollIntoView({block:'nearest'});
+  }
   finally{button.disabled=false;restoreLabel();modalBusy=false;}
 });
-document.addEventListener('dragover',event=>{const zone=event.target.closest('#drop-zone');if(zone){event.preventDefault();zone.classList.add('dragover');}});
+document.addEventListener('dragover',event=>{
+  const zone=event.target.closest('#drop-zone');
+  if(!zone || !event.dataTransfer.types.includes('Files'))return;
+  event.preventDefault();
+  if (!zone.classList.contains('dragover')) {
+    $('#drop-target').textContent=groupName(importGroup);
+    zone.classList.add('dragover');
+  }
+});
 document.addEventListener('dragleave',event=>{const zone=event.target.closest('#drop-zone');if(zone&&!zone.contains(event.relatedTarget))zone.classList.remove('dragover');});
-document.addEventListener('drop',event=>{const zone=event.target.closest('#drop-zone');if(zone){event.preventDefault();zone.classList.remove('dragover');importFiles([...event.dataTransfer.files]);}});
+document.addEventListener('drop',event=>{const zone=event.target.closest('#drop-zone');if(zone && event.dataTransfer.files.length){event.preventDefault();zone.classList.remove('dragover');importFiles([...event.dataTransfer.files]);}});
 window.addEventListener('hashchange',navigate);
-$('#today').textContent=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date());
 
 function canManageQuota(groupId = '') { return !groupId || (state.groups || []).some(g=>g.id===groupId && ['owner','admin'].includes(g.role)); }
 function roleName(role) { return {owner:'群主',admin:'管理员',member:'成员'}[role] || role; }
 function updateWorkspaceChrome() {
   document.body.classList.remove('auth-mode');
-  $('#workspace-name').textContent='票栈';
-  pageNames.invoices='票库';
   $('#account-name').textContent=currentUser?.name || '我的账号';
   $('#account-email').textContent=currentUser?.email || '';
   $('#account-avatar').textContent=(currentUser?.name || '票').slice(0,1);
@@ -555,7 +667,7 @@ function renderAuth() {
   document.body.classList.add('auth-mode');
   document.title='登录 · 票栈';
   const registering=authMode==='register' && registrationOpen;
-  ui.render($('#main'), `<div class="auth-layout"><div class="auth-intro"><a class="brand" href="#"><span class="brand-symbol" aria-hidden="true">票</span><span>票栈</span></a><div><h1>收好发票，<br>从容报销。</h1></div></div><section class="auth-card"><h2>${registering?'创建账号':'登录'}</h2><form data-form="${registering?'register':'login'}" class="form-stack">${registering?'<label class="field"><span>用户名</span><input name="name" autocomplete="nickname" maxlength="80" required placeholder="怎么称呼你"><small>支持中文，仅用于显示。</small></label>':''}<label class="field"><span>邮箱</span><input name="email" type="email" autocomplete="username" maxlength="254" required placeholder="you@example.com"></label><label class="field"><span>密码</span><input name="password" type="password" autocomplete="${registering?'new-password':'current-password'}" ${registering?'minlength="10" maxlength="128"':''} required placeholder="${registering?'至少 10 个字符':'请输入密码'}"></label><div class="inline-error" data-error></div><button class="btn primary" type="submit">${registering?'创建账号':'登录'}</button></form>${registrationOpen?`<p class="auth-switch">${registering?'已有账号？':'第一次使用？'} <button class="link-button" data-action="auth-mode" data-mode="${registering?'login':'register'}">${registering?'立即登录':'创建账号'}</button></p>`:''}</section></div>`);
+  ui.render($('#main'), `<div class="auth-layout"><section class="auth-card"><span class="brand-symbol" aria-hidden="true"></span><h1>${registering?'创建票栈账号':'登录票栈'}</h1><form data-form="${registering?'register':'login'}" class="form-stack">${registering?'<label class="field"><span>用户名</span><input name="name" autocomplete="nickname" maxlength="80" required placeholder="怎么称呼你"><small>支持中文，仅用于显示。</small></label>':''}<label class="field"><span>邮箱</span><input name="email" type="email" autocomplete="username" maxlength="254" required placeholder="you@example.com"></label><label class="field"><span>密码</span><input name="password" type="password" autocomplete="${registering?'new-password':'current-password'}" ${registering?'minlength="10" maxlength="128"':''} required placeholder="${registering?'至少 10 个字符':'请输入密码'}"></label><div class="inline-error" data-error></div><button class="btn primary" type="submit">${registering?'创建账号':'登录'}</button></form>${registrationOpen?`<p class="auth-switch">${registering?'已有账号？':'第一次使用？'} <button class="link-button" data-action="auth-mode" data-mode="${registering?'login':'register'}">${registering?'立即登录':'创建账号'}</button></p>`:''}</section></div>`);
 }
 async function bootstrap() {
   try {
@@ -573,7 +685,7 @@ async function bootstrap() {
 }
 function renderGroups() {
   const groups=state.groups || [];
-  return heading('群组管理','<button class="btn" data-action="join-group">加入群组</button><button class="btn primary" data-action="new-group">＋ 创建群组</button>')+`<div class="hint group-hint">发票默认仅本人可见；分享后，组内成员可查看原件并报销。同一张发票在所有群组共用报销状态。</div>${groups.length?`<div class="batch-grid">${groups.map(g=>`<article class="batch-card"><div class="card-top"><div><h3>${esc(g.name)}</h3><p>${g.member_count || 1} 位成员</p></div><span class="badge ${g.role==='owner'?'available':''}">${esc(roleName(g.role))}</span></div>${g.description?`<p class="batch-detail group-description">${esc(g.description)}</p>`:''}<div class="batch-actions"><button class="btn primary small" data-action="open-group" data-id="${esc(g.id)}">查看发票</button><button class="btn small" data-action="group-settings" data-id="${esc(g.id)}">团队设置</button><button class="btn small" data-action="group-members" data-id="${esc(g.id)}">查看成员</button>${['owner','admin'].includes(g.role)?`<button class="btn small" data-action="invite-group" data-id="${esc(g.id)}">邀请成员</button>`:''}</div></article>`).join('')}</div>`:`<div class="panel">${empty('暂无群组','创建群组，或输入邀请码加入已有群组。你的个人发票不会自动对群组可见。','<button class="btn primary" data-action="new-group">创建第一个群组</button><button class="btn ghost" data-action="join-group">使用邀请码</button>','♧')}</div>`}`;
+  return heading('群组管理','<button class="btn" data-action="join-group">加入群组</button><button class="btn primary" data-action="new-group"><i data-symbol="add"></i>创建群组</button>')+`<div class="hint group-hint">发票默认仅本人可见。分享后，组内成员可查看原件并报销。同一张发票在所有群组共用报销状态。</div>${groups.length?`<div class="batch-grid">${groups.map(g=>`<article class="batch-card"><div class="card-top"><span class="card-icon"><i data-symbol="groups"></i></span><div><h3>${esc(g.name)}</h3><p>${g.member_count || 1} 位成员</p></div><span class="badge ${g.role==='owner'?'available':''}">${esc(roleName(g.role))}</span></div>${g.description?`<p class="batch-detail group-description">${esc(g.description)}</p>`:''}<div class="batch-actions"><button class="btn primary small" data-action="open-group" data-id="${esc(g.id)}">查看发票</button><button class="btn small" data-action="group-settings" data-id="${esc(g.id)}">团队设置</button><button class="btn small" data-action="group-members" data-id="${esc(g.id)}">查看成员</button>${['owner','admin'].includes(g.role)?`<button class="btn small" data-action="invite-group" data-id="${esc(g.id)}">邀请成员</button>`:''}</div></article>`).join('')}</div>`:`<div class="panel">${empty('暂无群组','创建群组，或输入邀请码加入已有群组。你的个人发票不会自动对群组可见。','<button class="btn primary" data-action="new-group">创建第一个群组</button><button class="btn ghost" data-action="join-group">使用邀请码</button>','groups')}</div>`}`;
 }
 function groupSettings(groupId) {
   const group=(state.groups || []).find(g=>g.id===groupId);
@@ -616,13 +728,13 @@ async function showShares(invoiceId) {
   const response=await api(`/api/invoices/${encodeURIComponent(invoiceId)}/shares`);
   const ids=response.group_ids || [];
   const groups=state.groups || [];
-  const content=groups.length?`<div class="form-stack"><p class="hint">勾选可查看这张发票的群组。组内成员可下载原件并创建报销单；取消分享后，已创建报销单的历史记录仍会保留。</p><div class="share-list">${groups.map(group=>`<label class="share-row"><input type="checkbox" name="group_ids" value="${esc(group.id)}" ${ids.includes(group.id)?'checked':''}><div><strong>${esc(group.name)}</strong><small>${group.member_count || 1} 位成员 · ${esc(roleName(group.role))}</small></div></label>`).join('')}</div></div>`:empty('你还没有加入群组','创建或加入群组后，就可以将指定发票分享给团队。','<button type="button" class="btn" data-action="go-groups">前往群组管理</button>','♧');
+  const content=groups.length?`<div class="form-stack"><p class="hint">勾选可查看这张发票的群组。组内成员可下载原件并创建报销单；取消分享后，已创建报销单的历史记录仍会保留。</p><div class="share-list">${groups.map(group=>`<label class="share-row"><input type="checkbox" name="group_ids" value="${esc(group.id)}" ${ids.includes(group.id)?'checked':''}><div><strong>${esc(group.name)}</strong><small>${group.member_count || 1} 位成员 · ${esc(roleName(group.role))}</small></div></label>`).join('')}</div></div>`:empty('你还没有加入群组','创建或加入群组后，就可以将指定发票分享给团队。','<button type="button" class="btn" data-action="go-groups">前往群组管理</button>','groups');
   openModal('发票分享','',content,`<button type="button" class="btn" data-action="close-modal">取消</button>${groups.length?'<button class="btn primary" type="submit">保存分享设置</button>':''}`,'shares',`data-id="${esc(invoiceId)}"`);
 }
 function renderMailboxes() {
   const mailboxes=(mailboxData || []).filter(m=>matchesGroup(m,mailboxGroupFilter));
-  const body=mailboxData===null?'<div class="panel loading-state"><span class="spinner"></span><p>正在读取邮箱配置…</p></div>':mailboxes.length?`<div class="batch-grid">${mailboxes.map(m=>`<article class="batch-card mailbox-card"><div class="card-top"><div><h3>${esc(m.name || m.address)}</h3><p>${esc(m.address)}</p></div><span class="badge ${m.enabled?'available':''}">${m.enabled?'自动收票':'已暂停'}</span></div><div class="mailbox-details"><div><span>收件文件夹</span><strong>${esc(m.folder || 'INBOX')}</strong></div><div><span>最近同步</span><strong>${m.last_sync?esc(formatTimestamp(m.last_sync)):'尚未同步'}</strong></div><div><span>发票归入</span><strong>${esc(groupName(m.group_id))}</strong></div></div>${m.last_error?`<p class="inline-error mailbox-error">${esc(m.last_error)}</p>`:''}<div class="batch-actions"><button class="btn primary small" data-action="sync-mailbox" data-id="${esc(m.id)}">立即收票</button><button class="btn small" data-action="edit-mailbox" data-id="${esc(m.id)}">编辑</button><button class="btn small" data-action="mailbox-results" data-id="${esc(m.id)}">收票记录</button>${m.last_error?`<button class="btn small" data-action="retry-mailbox" data-id="${esc(m.id)}">重试失败邮件</button>`:''}</div></article>`).join('')}</div>`:`<div class="panel">${mailboxData.length?empty('没有符合归属的邮箱','更换归属筛选，或绑定新的邮箱。','<button class="btn" data-action="clear-mailbox-filter">清除归属筛选</button>','✉'):empty('尚未绑定邮箱','绑定收票邮箱，自动提取新邮件中的发票附件。首次绑定后只处理新到邮件。','<button class="btn primary" data-action="new-mailbox">绑定收票邮箱</button>','✉')}</div>`;
-  return heading('邮箱收票')+`<div class="page-filters"><label class="field"><span>发票归属</span><select data-view-group="mailboxes">${groupOptions(mailboxGroupFilter,{all:true})}</select></label></div><section id="receipt-addresses-section" class="receipt-addresses-section" aria-label="域名收票地址">${renderReceiptAddresses()}</section><section class="mailbox-method" aria-label="已有邮箱收票"><div class="mailbox-method-heading"><h2>已有邮箱收票</h2><button class="btn" data-action="new-mailbox">＋ 绑定邮箱</button></div><div class="hint group-hint">每 60 秒提取新邮件中的发票附件，不删除邮件。配置和收票记录仅本人可见，发票按归属分享。</div><div id="imap-mailboxes">${body}</div></section>`;
+  const body=mailboxData===null?'<div class="panel loading-state"><span class="spinner"></span><p>正在读取邮箱配置…</p></div>':mailboxes.length?`<div class="batch-grid">${mailboxes.map(m=>`<article class="batch-card mailbox-card"><div class="card-top"><span class="card-icon"><i data-symbol="mailboxes"></i></span><div><h3>${esc(m.name || m.address)}</h3><p>${esc(m.address)}</p></div><span class="badge ${m.enabled?'available':''}">${m.enabled?'自动收票':'已暂停'}</span></div><div class="mailbox-details"><div><span>收件文件夹</span><strong>${esc(m.folder || 'INBOX')}</strong></div><div><span>最近同步</span><strong>${m.last_sync?esc(formatTimestamp(m.last_sync)):'尚未同步'}</strong></div><div><span>发票归入</span><strong>${esc(groupName(m.group_id))}</strong></div></div>${m.last_error?`<p class="inline-error mailbox-error">${esc(m.last_error)}</p>`:''}<div class="batch-actions"><button class="btn primary small" data-action="sync-mailbox" data-id="${esc(m.id)}">立即收票</button><button class="btn small" data-action="edit-mailbox" data-id="${esc(m.id)}">编辑</button><button class="btn small" data-action="mailbox-results" data-id="${esc(m.id)}">收票记录</button>${m.last_error?`<button class="btn small" data-action="retry-mailbox" data-id="${esc(m.id)}">重试失败邮件</button>`:''}</div></article>`).join('')}</div>`:`<div class="panel">${mailboxData.length?empty('没有符合归属的邮箱','更换归属筛选，或绑定新的邮箱。','<button class="btn" data-action="clear-mailbox-filter">清除归属筛选</button>','mailboxes'):empty('尚未绑定邮箱','绑定收票邮箱，自动提取新邮件中的发票附件。只处理绑定后的新邮件。','<button class="btn primary" data-action="new-mailbox">绑定收票邮箱</button>','mailboxes')}</div>`;
+  return heading('邮箱收票')+`<div class="page-filters"><label class="field"><span>发票归属</span><select data-view-group="mailboxes">${groupOptions(mailboxGroupFilter,{all:true})}</select></label></div><section id="receipt-addresses-section" class="receipt-addresses-section" aria-label="域名收票地址">${renderReceiptAddresses()}</section><section class="mailbox-method" aria-label="已有邮箱收票"><div class="mailbox-method-heading"><h2>已有邮箱收票</h2><button class="btn" data-action="new-mailbox"><i data-symbol="add"></i>绑定邮箱</button></div><div class="hint group-hint">每 60 秒检查新邮件，保留原邮件。只有你能查看配置和收票记录，发票按归属分享。</div><div id="imap-mailboxes">${body}</div></section>`;
 }
 function formatTimestamp(value) {
   const parsed=new Date(value);
@@ -638,7 +750,7 @@ async function loadMailboxes() {
     mailboxData=data.mailboxes || [];
     if(activePage==='mailboxes')ui.render($('#main'), renderMailboxes());
   } catch(error) {
-    if(userId===currentUser?.id && activePage==='mailboxes' && $('#imap-mailboxes'))ui.render($('#imap-mailboxes'), `<div class="panel">${empty('暂时无法读取邮箱配置',esc(error.message),'<button class="btn" data-action="reload-mailboxes">重试</button>','✉')}</div>`);
+    if(userId===currentUser?.id && activePage==='mailboxes' && $('#imap-mailboxes'))ui.render($('#imap-mailboxes'), `<div class="panel">${empty('暂时无法读取邮箱配置',esc(error.message),'<button class="btn" data-action="reload-mailboxes">重试</button>','mailboxes')}</div>`);
   } finally {mailboxLoading=false;if(currentUser && userId!==currentUser.id && activePage==='mailboxes')loadMailboxes();}
 }
 function mailboxModal(id) {
@@ -700,7 +812,7 @@ async function submitOnlineForm(form) {
       await api(id?`/api/mailboxes/${encodeURIComponent(id)}`:'/api/mailboxes',{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
       ui.closeDialog(modal);mailboxData=null;await loadMailboxes();toast(id?'邮箱设置已保存。':'邮箱已绑定，将从新收到的邮件开始收票。');
     }
-  }catch(error){errorBox.textContent=error.message;}
+  }catch(error){errorBox.textContent=error.message;if(form.isConnected)errorBox.scrollIntoView({block:'nearest'});}
   finally{button.disabled=false;restoreLabel();modalBusy=false;}
 }
 document.addEventListener('click',async event=>{
@@ -756,7 +868,7 @@ document.addEventListener('click',async event=>{
       const data=await api(`/api/mailboxes/${encodeURIComponent(id)}/results`);
       const names={imported:'已导入',duplicate:'重复跳过',ignored:'已忽略',failed:'失败'};
       const rows=data.results || [];
-      openModal('收票记录','',rows.length?`<div class="mail-results">${rows.map(row=>`<div class="mail-result"><div><strong>${esc(row.filename || '邮件')}</strong><span class="badge ${row.status==='failed'?'rejected':row.status==='imported'?'available':''}">${esc(names[row.status] || row.status)}</span><button type="button" class="link-button" data-action="preview-email" data-url="/api/mailboxes/${encodeURIComponent(id)}/messages/${encodeURIComponent(row.uid_validity)}/${encodeURIComponent(row.uid)}/original">查看原件</button></div><small>${esc(formatTimestamp(row.created_at))}${row.error?' · '+esc(row.error):''}</small></div>`).join('')}</div>`:empty('暂无收票记录','绑定后收到新邮件时，处理结果会显示在这里。','','✉'),'<button class="btn primary" data-action="close-modal">完成</button>');
+      openModal('收票记录','',rows.length?`<div class="mail-results">${rows.map(row=>`<div class="mail-result"><div><strong>${esc(row.filename || '邮件')}</strong><span class="badge ${row.status==='failed'?'rejected':row.status==='imported'?'available':''}">${esc(names[row.status] || row.status)}</span><button type="button" class="link-button" data-action="preview-email" data-url="/api/mailboxes/${encodeURIComponent(id)}/messages/${encodeURIComponent(row.uid_validity)}/${encodeURIComponent(row.uid)}/original">查看原件</button></div><small>${esc(formatTimestamp(row.created_at))}${row.error?' · '+esc(row.error):''}</small></div>`).join('')}</div>`:empty('暂无收票记录','绑定后收到新邮件时，处理结果会显示在这里。','','mailboxes'),'<button class="btn primary" data-action="close-modal">完成</button>');
     });return;
   }
   if(action==='new-mailbox'){mailboxModal();return;}
@@ -782,7 +894,7 @@ document.addEventListener('click',async event=>{
 async function previewEmail(button) {
   cleanupOriginalViewers(preview);
   const url=button.dataset.url;
-  ui.render(preview, `<div class="modal-head"><div><h2 id="preview-title">原始邮件</h2><p data-email-subject></p></div><button type="button" class="icon-btn" data-action="close-preview" aria-label="关闭预览">×</button></div><section class="email-original" data-email-preview><div class="loading-state"><span class="spinner"></span><p>正在加载原始邮件…</p></div></section><div class="modal-footer"><button type="button" class="btn" data-action="close-preview">返回</button><button type="button" class="btn primary" data-action="download" data-url="${esc(url)}?download=true" data-filename="原始邮件.eml">下载原邮件</button></div>`);
+  ui.render(preview, `<div class="modal-head"><div><h2 id="preview-title">原始邮件</h2><p data-email-subject></p></div><button type="button" class="icon-btn" data-action="close-preview" aria-label="关闭预览"><i data-symbol="close"></i></button></div><section class="email-original" data-email-preview><div class="loading-state"><span class="spinner"></span><p>正在加载原始邮件…</p></div></section><div class="modal-footer"><button type="button" class="btn" data-action="close-preview">返回</button><button type="button" class="btn primary" data-action="download" data-url="${esc(url)}?download=true" data-filename="原始邮件.eml">下载原邮件</button></div>`);
   const viewer=$('[data-email-preview]',preview),controller=new AbortController();
   originalViewers.set(viewer,{controller,objectURL:null});
   ui.openDialog(preview, () => true);
@@ -807,13 +919,13 @@ function resetReceiptAddresses() {
 }
 function renderReceiptAddresses() {
   const canCreate=!!receiptData?.configured;
-  const header=`<div class="panel-header"><div><h2>域名收票地址</h2><p>无需绑定邮箱，直接接收发票邮件。</p></div><div class="actions"><button class="btn small" data-action="refresh-receipt-addresses" ${receiptLoading?'disabled':''}>${receiptLoading?'刷新中…':'刷新'}</button>${canCreate?'<button class="btn primary small" data-action="new-receipt-address">＋ 创建地址</button>':''}</div></div>`;
+  const header=`<div class="panel-header"><div><h2>域名收票地址</h2><p>无需绑定邮箱，直接接收发票邮件。</p></div><div class="actions"><button class="btn small" data-action="refresh-receipt-addresses" ${receiptLoading?'disabled':''}>${receiptLoading?'刷新中…':'刷新'}</button>${canCreate?'<button class="btn primary small" data-action="new-receipt-address"><i data-symbol="add"></i>创建地址</button>':''}</div></div>`;
   if(receiptError)return `<div class="panel">${header}<div class="panel-body"><p class="inline-error">${esc(receiptError)}</p></div></div>`;
   if(!receiptData)return `<div class="panel">${header}<div class="receipt-loading"><span class="spinner" aria-hidden="true"></span><p>正在读取收票地址…</p></div></div>`;
   if(!receiptData.configured && !receiptData.addresses?.length)return `<div class="panel">${header}<div class="receipt-unconfigured"><h3>尚未启用域名收票</h3><p>启用后，可以创建专属收票地址。你也可以使用下方的已有邮箱收票。</p></div></div>`;
   const addresses=(receiptData.addresses || []).filter(address=>matchesGroup(address,mailboxGroupFilter));
   const cards=addresses.map(address=>`<article class="receipt-address-card"><div class="receipt-address-head"><div><h3>${esc(address.name || address.prefix)}</h3><p>${address.last_received?'最近收票 '+esc(formatTimestamp(address.last_received)):'尚未收到邮件'}</p></div><span class="badge ${address.enabled?'available':''}">${address.enabled?'收票中':'已暂停'}</span></div><div class="receipt-address-copy"><input id="receipt-address-${esc(address.id)}" aria-label="${esc(address.name || address.prefix)}的收票地址" value="${esc(address.address)}" readonly spellcheck="false"><button class="btn small" data-action="copy-receipt-address" data-id="${esc(address.id)}">复制</button></div><div class="receipt-address-footer"><span>归入 ${esc(groupName(address.group_id))}</span><div class="actions"><button class="link-button" data-action="receipt-deliveries" data-id="${esc(address.id)}">收票记录</button>${address.can_manage?`<button class="link-button" data-action="edit-receipt-address" data-id="${esc(address.id)}">编辑</button><button class="link-button ${address.enabled?'danger-text':''}" data-action="toggle-receipt-address" data-id="${esc(address.id)}" data-enabled="${address.enabled?'false':'true'}">${address.enabled?'暂停收票':'启用收票'}</button>`:''}</div></div></article>`).join('');
-  const content=addresses.length?`<div class="receipt-address-grid">${cards}</div>`:receiptData.addresses?.length?empty('没有符合归属的收票地址','更换归属筛选，或创建新的收票地址。','<button class="btn" data-action="clear-mailbox-filter">清除归属筛选</button>','✉'):empty('暂无收票地址',canCreate?'创建一个专属地址，开票时填写或将发票邮件转发至这里，新发票将自动识别后进入待核对。':'群组管理员可以创建专属收票地址，新发票将自动归入本组待核对。',canCreate?'<button class="btn primary" data-action="new-receipt-address">创建收票地址</button>':'','✉');
+  const content=addresses.length?`<div class="receipt-address-grid">${cards}</div>`:receiptData.addresses?.length?empty('没有符合归属的收票地址','更换归属筛选，或创建新的收票地址。','<button class="btn" data-action="clear-mailbox-filter">清除归属筛选</button>','mailboxes'):empty('暂无收票地址',canCreate?'创建一个专属地址，开票时填写或将发票邮件转发至这里，新发票将自动识别后进入待核对。':'群组管理员可以创建专属收票地址，新发票将自动归入本组待核对。',canCreate?'<button class="btn primary" data-action="new-receipt-address">创建收票地址</button>':'','mailboxes');
   return `<div class="panel">${header}${!receiptData.configured?'<p class="receipt-section-note">域名收票尚未启用，可继续管理已有地址。</p>':''}${content}${addresses.length?'<p class="receipt-section-note">新发票自动进入待核对；配置和收票记录仅本人可见。</p>':''}</div>`;
 }
 function refreshReceiptSection() {
@@ -851,7 +963,7 @@ async function showReceiptDeliveries(addressId) {
   const deliveries=response.deliveries || [];
   const deliveryNames={queued:'等待处理',processing:'识别中',completed:'处理完成',failed:'处理失败'};
   const resultNames={imported:'已导入',duplicate:'重复跳过',ignored:'已忽略',failed:'失败'};
-  const content=deliveries.length?`<div class="receipt-deliveries">${deliveries.map(delivery=>`<article class="receipt-delivery"><div class="receipt-delivery-head"><div><strong>${esc(formatTimestamp(delivery.received_at))}</strong><span class="badge ${delivery.status==='failed'?'rejected':delivery.status==='completed'?'available':''}">${esc(deliveryNames[delivery.status] || delivery.status)}</span></div><div class="actions">${delivery.original_available?`<button type="button" class="btn small" data-action="preview-email" data-url="/api/receipt-addresses/${encodeURIComponent(addressId)}/deliveries/${encodeURIComponent(delivery.id)}/original">查看原件</button>`:'<span class="minor">原邮件已清理</span>'}${delivery.status==='failed' && address.can_manage?`<button class="btn small" data-action="retry-receipt-delivery" data-id="${esc(addressId)}" data-delivery="${esc(delivery.id)}">重试失败项</button>`:''}</div></div>${delivery.results?.length?`<div class="receipt-results">${delivery.results.map(result=>`<div class="mail-result"><div><strong>${esc(result.filename || '邮件附件')}</strong><span class="badge ${result.status==='failed'?'rejected':result.status==='imported'?'available':''}">${esc(resultNames[result.status] || result.status)}</span></div>${result.error?`<small class="${result.status==='failed'?'danger-text':''}">${esc(result.error)}</small>`:''}</div>`).join('')}</div>`:`<p class="receipt-delivery-note">${delivery.status==='queued'?'已收到邮件，等待提取发票。':delivery.status==='processing'?'正在提取和识别发票，稍后可刷新查看结果。':delivery.status==='failed'?'本次处理未完成，可以重试。':'未提取到发票附件。'}</p>`}</article>`).join('')}</div>`:empty('还没有收票记录','将发票邮件发送或转发至这个地址，处理结果会显示在这里。','','✉');
+  const content=deliveries.length?`<div class="receipt-deliveries">${deliveries.map(delivery=>`<article class="receipt-delivery"><div class="receipt-delivery-head"><div><strong>${esc(formatTimestamp(delivery.received_at))}</strong><span class="badge ${delivery.status==='failed'?'rejected':delivery.status==='completed'?'available':''}">${esc(deliveryNames[delivery.status] || delivery.status)}</span></div><div class="actions">${delivery.original_available?`<button type="button" class="btn small" data-action="preview-email" data-url="/api/receipt-addresses/${encodeURIComponent(addressId)}/deliveries/${encodeURIComponent(delivery.id)}/original">查看原件</button>`:'<span class="minor">原邮件已清理</span>'}${delivery.status==='failed' && address.can_manage?`<button class="btn small" data-action="retry-receipt-delivery" data-id="${esc(addressId)}" data-delivery="${esc(delivery.id)}">重试失败项</button>`:''}</div></div>${delivery.results?.length?`<div class="receipt-results">${delivery.results.map(result=>`<div class="mail-result"><div><strong>${esc(result.filename || '邮件附件')}</strong><span class="badge ${result.status==='failed'?'rejected':result.status==='imported'?'available':''}">${esc(resultNames[result.status] || result.status)}</span></div>${result.error?`<small class="${result.status==='failed'?'danger-text':''}">${esc(result.error)}</small>`:''}</div>`).join('')}</div>`:`<p class="receipt-delivery-note">${delivery.status==='queued'?'已收到邮件，等待提取发票。':delivery.status==='processing'?'正在提取和识别发票，稍后可刷新查看结果。':delivery.status==='failed'?'本次处理未完成，可以重试。':'未提取到发票附件。'}</p>`}</article>`).join('')}</div>`:empty('还没有收票记录','将发票邮件发送或转发至这个地址，处理结果会显示在这里。','','mailboxes');
   openModal('域名收票记录',esc(address.address),'<p class="hint email-retention">仅保留最近 30 天的邮件及记录，到期自动清理。</p>'+content,`<button class="btn" data-action="receipt-deliveries" data-id="${esc(addressId)}">刷新记录</button><button class="btn primary" data-action="close-modal">完成</button>`);
 }
 document.addEventListener('click',async event=>{

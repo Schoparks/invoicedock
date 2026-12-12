@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#244d41">
-  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151519" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <title>票栈 · 个人发票管理</title>
-  <link rel="stylesheet" href="/glass.css?v=20261210.2">
-  <link rel="stylesheet" href="/style.css?v=20261210.2">
-  <script src="/glass.js?v=20261210.2" defer></script>
-  <script src="/app.js?v=20261210.2" defer></script>
+  <link rel="stylesheet" href="/glass.css?v=20261212.1">
+  <link rel="stylesheet" href="/style.css?v=20261212.1">
+  <script src="/glass.js?v=20261212.1" defer></script>
+  <script src="/app.js?v=20261212.1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
   <aside class="sidebar">
-    <a class="brand" href="#invoices" aria-label="票栈首页"><span class="brand-symbol" aria-hidden="true">票</span><span>票栈</span></a>
+    <a class="brand" href="#invoices" aria-label="票栈首页"><span class="brand-symbol" aria-hidden="true"></span><span>票栈</span></a>
     <nav aria-label="主要导航">
       <a href="#invoices" data-page="invoices"><span id="invoice-nav-label">票库</span><span id="invoice-count" class="nav-count">0</span></a>
       <a href="#match" data-page="match">智能匹配</a>
@@ -26,10 +27,9 @@
       <a href="#data" data-page="data">数据管理</a>
       <a href="#account" data-page="account">账号设置</a>
     </nav>
-    <div class="account-note"><div class="account-avatar" id="account-avatar">票</div><div class="account-info"><strong id="account-name"></strong><small id="account-email"></small></div><button class="icon-btn" data-action="logout" aria-label="退出登录" title="退出登录">↪</button></div>
+    <div class="account-note"><a class="account-avatar" href="#account" id="account-avatar" aria-label="账号设置">票</a><div class="account-info"><strong id="account-name"></strong><small id="account-email"></small></div><button class="icon-btn" data-action="logout" aria-label="退出登录" title="退出登录"><i data-symbol="exit"></i></button></div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><span><span id="workspace-name">票栈</span> <span class="breadcrumb">/ <span id="breadcrumb">票库</span></span></span><span class="topbar-right"><span id="today" class="today"></span><button class="mobile-logout link-button" data-action="logout">退出登录</button></span></header>
     <main id="main" tabindex="-1"><div class="loading-state"><span class="spinner"></span><p>正在打开你的票栈…</p></div></main>
   </div>
   <input id="file-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.xml,.ofd,.zip" hidden>
