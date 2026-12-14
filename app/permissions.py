@@ -23,6 +23,12 @@ def invoice_access(db, invoice, user_id, group_id=None, edit=False):
     return bool(membership and shared)
 
 
+def invoice_shared_with(db, invoice_id, user_id):
+    return db.execute('''SELECT 1 FROM invoice_shares s
+        JOIN group_members m ON m.group_id=s.group_id
+        WHERE s.invoice_id=? AND m.user_id=?''', (invoice_id, user_id)).fetchone() is not None
+
+
 def scope_access(db, row, user_id, group_id=None, admin=False):
     row = dict(row)
     if row.get('group_id'):

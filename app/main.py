@@ -28,11 +28,12 @@ from .matching import best_combinations
 from .parsing import REVIEW_NOTE, expand_upload, parse_invoice
 from .auth import current_user, require_user, router as auth_router
 from .groups import router as groups_router
-from .permissions import require_group, invoice_access
+from .permissions import require_group, invoice_access, invoice_shared_with
 from . import mailbox, inbound
 
 CATEGORIES = ['餐饮', '交通', '住宿', '办公', '通讯', '其他']
 INVOICE_FIELDS = ['number', 'seller', 'buyer', 'date', 'category', 'amount_cents', 'project_id', 'note', 'verified']
+REVIEW_FIELDS = {'number', 'seller', 'buyer', 'date', 'category', 'amount_cents', 'verified'}
 STATUS_NAMES = {'available': '未使用', 'draft': '草稿占用', 'submitted': '已提交', 'paid': '已报销', 'cancelled': '已取消', 'rejected': '已驳回'}
 
 
@@ -100,6 +101,7 @@ def invoice_dict(row, raw=False, user_id=None, db=None):
     item['can_edit'] = item.get('owner_id') == user_id
     item['shared_group_ids'] = [r[0] for r in db.execute('SELECT group_id FROM invoice_shares WHERE invoice_id=?', (item['id'],))] if db is not None and item['can_edit'] else []
     item['groups'] = [dict(r) for r in db.execute('SELECT g.id,g.name FROM invoice_shares s JOIN groups g ON g.id=s.group_id JOIN group_members m ON m.group_id=g.id WHERE s.invoice_id=? AND m.user_id=? ORDER BY g.created_at,g.id', (item['id'], user_id))] if db is not None else []
+    item['can_review'] = item['status'] == 'available' and not item['verified'] and (item['can_edit'] or bool(item['groups']))
     item['source_priority'] = (1 if item['groups'] else 0) if item['can_edit'] else 2
     if not raw:
         item.pop('raw_text', None)
@@ -270,7 +272,7 @@ def state(group_id: str | None = None, unified: bool = False, user: dict = Depen
             quotas=[quota_dict(db, r) for r in scoped_rows(db, 'quotas', user['id'], group_id, unified=unified)],
             summary=dict(total_count=len(invoices), total_cents=sum(i['amount_cents'] for i in invoices),
               available_cents=sum(i['amount_cents'] for i in invoices if i['status'] == 'available' and i['verified']),
-              pending_review=sum(not i['verified'] for i in invoices),
+              pending_review=sum(i['can_review'] for i in invoices),
               submitted_cents=sum(i['amount_cents'] for i in invoices if i['status'] == 'submitted'),
               paid_cents=sum(i['amount_cents'] for i in invoices if i['status'] == 'paid')),
             capabilities=dict(ocr=bool(shutil.which('tesseract')), local_only=os.environ.get('INVOICE_MODE','local')=='local', categories=CATEGORIES))
@@ -294,11 +296,19 @@ def create_invoice(values: dict, user: dict = Depends(require_user)):
 def update_invoice(invoice_id: str, values: dict, user: dict = Depends(require_user)):
     with LOCK, connection(write=True) as db:
         old = fetch(db, 'invoices', invoice_id)
-        if old['owner_id'] != user['id']:
-            fail('仅发票所有者可以修改内容', 403)
+        owned = old['owner_id'] == user['id']
+        if_unverified = values.pop('if_unverified', False)
+        if not owned:
+            if not invoice_shared_with(db, invoice_id, user['id']):
+                fail('无权核对这张发票', 403)
+            if values.get('verified') is not True or values.keys() - REVIEW_FIELDS:
+                fail('群组成员只能在确认核对时修改票面信息和类别', 403)
         if old['status'] != 'available':
             fail('该发票已被报销单占用，不能修改', 409)
-        data = validate_invoice(db, values, old, user_id=user['id'])
+        if old['verified'] and (not owned or if_unverified):
+            fail('这张发票已核对，请刷新票库查看最新内容', 409)
+        # 票号去重和原有项目都按发票所有者校验。
+        data = validate_invoice(db, values, old, user_id=old['owner_id'])
         if data['number']:
             collision = db.execute('SELECT 1 FROM invoice_shares mine JOIN invoice_shares other ON mine.group_id=other.group_id JOIN invoices i ON i.id=other.invoice_id WHERE mine.invoice_id=? AND i.id!=? AND i.number=?', (invoice_id, invoice_id, data['number'])).fetchone()
             if collision:
@@ -476,8 +486,7 @@ def original_response(row, download_file=False, filename=None, preview_page=None
 def original_file(invoice_id: str, download: bool = False, preview_page: int | None = None, user: dict = Depends(require_user)):
     with connection() as db:
         row = fetch(db, 'invoices', invoice_id)
-        shared = db.execute('SELECT 1 FROM invoice_shares s JOIN group_members m ON m.group_id=s.group_id WHERE s.invoice_id=? AND m.user_id=?', (invoice_id,user['id'])).fetchone()
-        if row['owner_id'] != user['id'] and not shared:
+        if row['owner_id'] != user['id'] and not invoice_shared_with(db, invoice_id, user['id']):
             fail('无权查看此原件', 403)
     return original_response(row, download, preview_page=preview_page)
 

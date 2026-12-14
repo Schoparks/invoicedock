@@ -48,6 +48,45 @@ class ScopedApiTests(unittest.TestCase):
         self.ok(self.a.patch('/api/invoices/'+item['id'],json={'verified':True}))
         return item
 
+    def test_review_requires_current_share_and_membership(self):
+        item = self.ok(self.a.post('/api/invoices', json={'seller':'商家','date':'2026-10-15','amount_cents':500}))
+        path = '/api/invoices/'+item['id']
+        review = {'verified':True}
+        self.assertEqual(self.b.patch(path, json=review).status_code, 403)
+        self.ok(self.a.put(path+'/shares', json={'group_ids':[self.group['id']]}))
+        self.assertEqual(self.c.patch(path, json=review).status_code, 403)
+        self.assertTrue(self.ok(self.b.get('/api/state?unified=true'))['invoices'][0]['can_review'])
+        self.ok(self.a.put(path+'/shares', json={'group_ids':[self.group2['id']]}))
+        self.assertEqual(self.b.patch(path, json=review).status_code, 403)
+        self.ok(self.a.put(path+'/shares', json={'group_ids':[self.group['id']]}))
+        member = self.ok(self.b.get('/api/state'))['user']
+        self.ok(self.b.delete(f"/api/groups/{self.group['id']}/members/{member['id']}"))
+        self.assertEqual(self.b.patch(path, json=review).status_code, 403)
+        self.assertFalse(self.ok(self.a.get('/api/state'))['invoices'][0]['verified'])
+
+    def test_shared_review_is_one_confirmation_and_preserves_owner_fields(self):
+        project = self.ok(self.a.post('/api/projects', json={'name':'个人项目'}))
+        self.ok(self.a.post('/api/invoices', json={'number':'OWNER-1'}))
+        self.ok(self.b.post('/api/invoices', json={'number':'MEMBER-1'}))
+        item = self.ok(self.a.post('/api/invoices', json={
+            'group_id':self.group['id'], 'project_id':project['id'], 'note':'本人备注',
+            'seller':'商家', 'date':'2026-10-15', 'amount_cents':500}))
+        path = '/api/invoices/'+item['id']
+        for change in ({'seller':'只修改'}, {'verified':False}, {'verified':True, 'note':''},
+                       {'verified':True, 'project_id':None}):
+            self.assertEqual(self.b.patch(path, json=change).status_code, 403)
+        self.assertEqual(self.b.delete(path).status_code, 403)
+        self.assertEqual(self.b.put(path+'/shares', json={'group_ids':[]}).status_code, 403)
+        self.assertEqual(self.b.patch(path, json={'verified':True,'amount_cents':0}).status_code, 400)
+        self.assertEqual(self.b.patch(path, json={'verified':True,'number':'OWNER-1'}).status_code, 409)
+        saved = self.ok(self.b.patch(path, json={'verified':True,'number':'MEMBER-1'}))
+        self.assertEqual((saved['project_id'],saved['note'],saved['source_priority']), (project['id'],'本人备注',2))
+        stale = {'verified':True,'number':'STALE'}
+        self.assertEqual(self.b.patch(path, json=stale).status_code, 409)
+        self.assertEqual(self.a.patch(path, json={**stale,'if_unverified':True}).status_code, 409)
+        updated = self.ok(self.a.patch(path, json={'seller':'更正商家'}))
+        self.assertEqual((updated['number'],updated['verified']), ('MEMBER-1',True))
+
     def test_selective_sharing_access_and_global_reservation(self):
         invoice = self.upload()
         gid, other_gid = self.group['id'], self.group2['id']

@@ -331,7 +331,22 @@ class InboundTests(unittest.TestCase):
         self.assertEqual(self.other.get('/api/receipt-addresses/'+address['id']+'/deliveries').status_code,404)
         raw = self.mail(('group.xml',self.xml('INBOUND0003')))
         self.send(raw,address['address']); inbound.process_pending()
-        self.assertEqual(len(self.ok(self.other.get('/api/state',params={'group_id':group['id']}))['invoices']),1)
+        team = self.ok(self.other.get('/api/state',params={'group_id':group['id']}))
+        item, = team['invoices']
+        self.assertTrue(item['can_review'])
+        self.assertFalse(item['can_edit'])
+        self.assertEqual(team['summary']['pending_review'], 1)
+        reviewed = self.ok(self.other.patch('/api/invoices/'+item['id'], json={
+            'seller':'核对后的商家', 'amount_cents':12800, 'category':'餐饮', 'verified':True, 'if_unverified':True}))
+        self.assertFalse(reviewed['can_review'])
+        self.assertEqual(reviewed['shared_group_ids'], [])
+        personal = self.ok(self.client.get('/api/state'))
+        saved, = personal['invoices']
+        self.assertEqual((saved['owner_id'], saved['shared_group_ids']), (address['owner_id'], [group['id']]))
+        self.assertEqual((saved['seller'], saved['amount_cents'], saved['category'], saved['verified']),
+                         ('核对后的商家', 12800, '餐饮', True))
+        self.assertEqual(personal['summary']['pending_review'], 0)
+        self.assertEqual(self.other.get('/api/receipt-addresses/'+address['id']+'/deliveries').status_code,404)
         self.ok(self.client.patch('/api/receipt-addresses/'+address['id'],json={'enabled':False}))
         self.assertEqual(self.service.post('/api/inbound/email',content=raw,
             headers=self.signature(raw,address['address'])).status_code,404)
